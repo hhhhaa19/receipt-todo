@@ -253,8 +253,6 @@ struct HeaderStrip: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 14)
-            .overlay(WindowDragArea())           // drag the widget by its title
-            .overlay(alignment: .topTrailing) { WidgetMenu(store: store, theme: theme).offset(x: 6, y: 6) }
 
             Rule(color: theme.faint).padding(.vertical, 3)
 
@@ -279,6 +277,11 @@ struct HeaderStrip: View {
         .padding(.horizontal, Layout.pad)
         .padding(.top, PaperShape.tooth)
         .padding(.bottom, 4)
+        // The whole header drags the widget (it has no other controls); the ⋯ menu sits above.
+        .overlay(WindowDragArea())
+        .overlay(alignment: .topTrailing) {
+            WidgetMenu(store: store, theme: theme).offset(x: 6 - Layout.pad, y: 6 + PaperShape.tooth)
+        }
         .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 11, shape: PaperShape(top: .zigzag, bottom: .straight, notchBottom: true))
@@ -474,6 +477,7 @@ struct AllClearStrip: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
+        .overlay(WindowDragArea())   // no controls here: the whole strip drags the widget
         .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 300, shape: PaperShape(notchTop: true, notchBottom: true))
@@ -543,6 +547,7 @@ struct FooterStrip: View {
         }
         .padding(.horizontal, Layout.pad)
         .padding(.bottom, PaperShape.tooth)
+        .overlay(WindowDragArea())   // no controls here: the whole strip drags the widget
         .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 999, shape: PaperShape(top: .straight, bottom: .zigzag, notchTop: true))
