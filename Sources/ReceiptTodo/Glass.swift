@@ -5,8 +5,14 @@ import AppKit
 
 /// Opaque paper sheet, or frosted glass that lets the wallpaper show through.
 enum WidgetStyle: String, Codable, CaseIterable {
-    case paper, glass
-    var label: String { self == .paper ? "纸张 Paper" : "玻璃 Glass" }
+    case paper, glass, blend
+    var label: String {
+        switch self {
+        case .paper: return "纸张 Paper"
+        case .glass: return "玻璃 Glass"
+        case .blend: return "融合 Blend"
+        }
+    }
 }
 
 /// How a glass sheet is drawn. Lives on `Theme` (nil = paper).
@@ -16,6 +22,10 @@ struct GlassLook: Equatable {
     var veil: Double             // white / black wash over the blur, sized for contrast
     var tint: Color              // wallpaper colour wash
     var tintOpacity: Double
+    /// 融合: no sheet at all, only a whisper of blur; text carries its own halo.
+    var blend = false
+    var halo: Color = .clear
+    var haloOpacity: Double = 0
 }
 
 // MARK: - Behind-window blur masked to a shape
@@ -26,6 +36,7 @@ struct GlassBlur: NSViewRepresentable {
     let material: NSVisualEffectView.Material
     let dark: Bool
     let shape: (CGRect) -> Path
+    var alpha: CGFloat = 1
 
     final class View: NSVisualEffectView {
         var shape: ((CGRect) -> Path)?
@@ -61,6 +72,7 @@ struct GlassBlur: NSViewRepresentable {
 
     func updateNSView(_ v: View, context: Context) {
         v.material = material
+        v.alphaValue = alpha
         v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         v.shape = shape
         v.updateMask(force: true)
@@ -80,7 +92,17 @@ struct SheetFill<S: Shape>: View {
     var solid = false
 
     var body: some View {
-        if let g = theme.glass {
+        if let g = theme.glass, g.blend {
+            ZStack {
+                if solid {
+                    theme.paper.opacity(0.85)   // falling strip: no backdrop blur possible
+                } else {
+                    GlassBlur(material: .underWindowBackground, dark: g.dark, shape: { shape.path(in: $0) }, alpha: 0.45)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.stroke(theme.ink.opacity(0.22), lineWidth: 0.5))
+        } else if let g = theme.glass {
             ZStack {
                 if solid {
                     theme.paper
@@ -148,14 +170,83 @@ extension Theme {
     }
 }
 
+extension Theme {
+    /// 融合: the wallpaper shows through almost untouched. Ink is light or dark
+    /// from the region's luminance, and each glyph gets a soft halo in the
+    /// opposite tone. The halo is strengthened until ink reaches 4.5:1 against
+    /// the region's worst sizeable colour as seen through the halo.
+    static func blend(_ p: WallpaperPalette?) -> Theme {
+        let mean = p?.mean ?? RGB(0.7, 0.7, 0.7)
+        let darkInk = RGB(0.07, 0.07, 0.08), lightInk = RGB(0.98, 0.975, 0.965)
+        // Pick the ink that already reads better on the average colour.
+        let dark = lightInk.contrast(mean) > darkInk.contrast(mean)   // dark = "dark backdrop, light ink"
+        let ink = dark ? lightInk : darkInk
+        let haloRGB = dark ? RGB(0, 0, 0) : RGB(1, 1, 1)
+        let worst = dark ? (p?.light ?? mean) : (p?.dark ?? mean)
+        var halo = 0.35
+        while ink.contrast(worst.mix(haloRGB, halo * 0.6)) < 4.5, halo < 1 { halo += 0.05 }
+        let localBg = mean.mix(haloRGB, halo * 0.6)
+
+        let a = (p?.accent ?? RGB(0.78, 0.25, 0.22)).hsv
+        var v = dark ? 0.85 : 0.5
+        var sat = min(max(a.s, 0.55), 0.85)
+        var stamp = RGB(h: a.h, s: sat, v: v)
+        let stampBg = worst.mix(haloRGB, halo * 0.6)
+        // Darker (or lighter) first; on a dark backdrop, once at full brightness, pale it.
+        while stamp.contrast(stampBg) < 4.5, v > 0.05, sat > 0.1 {
+            if dark { if v < 1 { v = min(1, v + 0.03) } else { sat -= 0.05 } } else { v -= 0.03 }
+            stamp = RGB(h: a.h, s: sat, v: v)
+        }
+        return Theme(paper: localBg.color, paperShade: localBg.color, ink: ink.color,
+                     faint: ink.color.opacity(0.8), stamp: stamp.color, speck: .clear,
+                     glass: GlassLook(dark: dark, material: .underWindowBackground, veil: 0,
+                                      tint: .clear, tintOpacity: 0, blend: true,
+                                      halo: haloRGB.color, haloOpacity: halo))
+    }
+}
+
+/// Soft opposite-tone glow behind text in the 融合 style (no-op otherwise).
+struct TextHalo: ViewModifier {
+    let theme: Theme
+    func body(content: Content) -> some View {
+        if let g = theme.glass, g.blend {
+            content
+                .shadow(color: g.halo.opacity(min(1, g.haloOpacity)), radius: 0.8)
+                .shadow(color: g.halo.opacity(g.haloOpacity * 0.7), radius: 2.5)
+                .fontWeight(.medium)
+        } else {
+            content
+        }
+    }
+}
+
+/// A local frost behind tappable cards in the 融合 style.
+struct BlendFrost: ViewModifier {
+    let theme: Theme
+    func body(content: Content) -> some View {
+        if let g = theme.glass, g.blend {
+            content.background(
+                ZStack {
+                    GlassBlur(material: .popover, dark: g.dark, shape: { Path($0) })
+                    (g.dark ? Color.black : Color.white).opacity(0.18)
+                }
+            )
+        } else {
+            content
+        }
+    }
+}
+
 extension TodoStore {
     var receiptTheme: Theme {
-        settings.style == .glass
-            ? .glass(wallpaper, tint: settings.followWallpaper, newspaper: false)
-            : Theme.of(settings.theme).tinted(by: activePalette)
+        switch settings.style {
+        case .blend: return .blend(wallpaper)
+        case .glass: return .glass(wallpaper, tint: settings.followWallpaper, newspaper: false)
+        case .paper: return Theme.of(settings.theme).tinted(by: activePalette)
+        }
     }
     var newspaperTheme: Theme {
-        settings.style == .glass
+        settings.style != .paper
             ? .glass(wallpaper, tint: settings.followWallpaper, newspaper: true)
             : Theme.newspaper(settings.theme).tinted(by: activePalette)
     }

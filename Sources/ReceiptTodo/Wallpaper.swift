@@ -453,6 +453,15 @@ func printWallpaperPalettes(_ targets: [String]) {
             print(String(format: "   %-9@ paper %@ (was %@)  ink %@ %.1f:1  stamp %@ %.1f:1", label as NSString,
                          paper.hex, hx(base.paper), ink.hex, ink.contrast(paper), stamp.hex, stamp.contrast(paper)))
         }
+        do {
+            let th = Theme.blend(p), g = th.glass!
+            let ink = RGB(th.ink)!, stamp = RGB(th.stamp)!, halo = RGB(g.halo)!
+            let mean = p.mean ?? p.dominant, worst = (g.dark ? p.light : p.dark) ?? mean
+            print(String(format: "   blend     ink %@ halo %@ %.2f | ink vs mean %.1f:1, vs worst %@ raw %.1f:1, with halo %.1f:1 | stamp %@ %.1f:1 with halo",
+                         ink.hex, halo.hex, g.haloOpacity, ink.contrast(mean), worst.hex, ink.contrast(worst),
+                         ink.contrast(worst.mix(halo, g.haloOpacity * 0.6)), stamp.hex,
+                         stamp.contrast(worst.mix(halo, g.haloOpacity * 0.6))))
+        }
         for (label, np) in [("glass", false), ("np-glass", true)] {
             let th = Theme.glass(p, tint: true, newspaper: np), g = th.glass!
             let bg = RGB(th.paper)!, ink = RGB(th.ink)!, stamp = RGB(th.stamp)!

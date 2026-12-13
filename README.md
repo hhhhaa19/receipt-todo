@@ -49,7 +49,8 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
 | Move the widget | Drag the store name at the top. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
-| 样式 Style: 纸张 / 玻璃 | ⋯ menu or menu bar → 样式. **玻璃 Glass** (default) is frosted glass in the receipt's shape, like a macOS desktop widget: a live blur of whatever is behind it, a light wash of the wallpaper colour, a hairline edge and a soft shadow. **纸张 Paper** is the original opaque sheet. |
+| 样式 Style: 融合 / 玻璃 / 纸张 | ⋯ menu or menu bar → 样式. **融合 Blend** (default) has no sheet at all. The wallpaper shows through almost as-is under a very light blur. Edges, notches and tear lines are thin ink strokes, and the text stays readable on its own, like vibrancy on the desktop. **玻璃 Glass** is frosted glass in the receipt's shape, like a macOS desktop widget: a live blur of whatever is behind it, a light wash of the wallpaper colour, a hairline edge and a soft shadow. **纸张 Paper** is the original opaque sheet. |
+| 撕纸音效 Tear sound | ⋯ menu or menu bar. On by default. |
 | 跟随壁纸配色 Match wallpaper | On by default (⋯ menu or menu bar). See below. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
 
@@ -66,6 +67,8 @@ The paper, ink and stamp colours follow the desktop wallpaper, on both the recei
 - **WallpaperMachine** live / scene / video wallpapers: the app reads `~/Library/Application Support/WallpaperMachine/status.json` to see which item is playing and uses that item's preview image (first frame of a GIF). The preview is assumed to fill the screen centred, cropped to the screen's shape.
 - **Static macOS wallpapers**: the desktop picture of the widget's screen, if it is an image file.
 - If neither can be read, the receipt keeps its built-in colours. No screen recording permission is needed.
+
+In the **融合 Blend** style there is no veil, tint or shadow. Ink is light or dark depending on how bright the wallpaper is behind the widget. Each glyph gets a soft halo in the opposite tone, made stronger until ink reaches 4.5:1 against the darkest (or lightest) part of the wallpaper behind it, seen through the halo. The brief card gets a small local frost so it still looks tappable. The newspaper uses the glass look.
 
 In the **玻璃 Glass** style the ink is chosen from how bright the wallpaper is behind the widget: dark ink on light areas, light ink on dark ones. The frosting is thickened until ink reaches 7:1 against the darkest (or lightest) part of that area, and stamps 4.5:1. The blur is a real behind-window blur, so it shows the live WallpaperMachine scene at every window level. The unfolded newspaper gets a lighter, more heavily frosted glass, because it floats over other windows.
 
@@ -163,7 +166,7 @@ Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put th
 
 - **Not a WidgetKit widget.** WidgetKit widgets are static snapshots that only accept taps on buttons and App Intents. They can't track a drag, run a custom animation or play a sound, so the tear interaction is impossible there. Instead, this is a borderless, transparent `NSPanel` placed just above the desktop-icon layer. It behaves like a desktop widget but stays fully interactive.
 - **Tear animation:** on hover the strip lifts slightly. On click it peels toward you (a 3D rotation around its top perforation plus curl shading), its edges turn ragged and it falls, rotates and fades. The window temporarily grows so the strip has room to fall, then the remaining strips close the gap with a spring animation.
-- **Sound:** `TearSound.swift` synthesizes a 0.6 s clip at launch: band-limited noise plus randomly spawned "fibre snap" grains. No audio files are bundled.
+- **Sound:** `TearSound.swift` synthesizes six short (0.27–0.39 s) variants at launch, and each tear plays a random one at a slightly random volume. Each variant is many tiny fibre clicks whose rate rises then decays, over a faint hiss, band-passed to about 0.7–5 kHz. No audio files are bundled.
 - **Idle cost:** no timers or repeating animations, so the app uses ~0 % CPU when idle. The day change is driven by `NSCalendarDayChanged` and wake notifications.
 - **`@Local` instead of `@State`:** in current SDKs `@State` is a macro whose plugin ships only with full Xcode. A tiny `@Local` property wrapper (in `Paper.swift`) wraps `State`, which lets the project build with the Command Line Tools alone.
 
@@ -176,7 +179,7 @@ $B --data-dir /tmp/rt-demo --demo --theme kraft --level floating --position 200,
 # --demo-tear also accepts `brief`;
 # --open-newspaper unfolds the newspaper on launch (prints NEWS_WINDOW_ID); --slow-unfold 4 slows the animation
 screencapture -o -l <WINDOW_ID> shot.png
-$B --write-sound tear.wav        # export the synthesized tear sound
+$B --write-sound tear.wav 4      # export the tear sound variants (tear-1.wav … tear-4.wav)
 $B --wallpaper-palette           # palette + derived colours for the current wallpaper
 $B --wallpaper-palette 3441006668@0.9,0.03,0.08,0.6 ~/Pictures/x.jpg   # WallpaperMachine id or image; @x,y,w,h = widget rect as screen fractions
 ```

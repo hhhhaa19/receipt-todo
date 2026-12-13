@@ -167,6 +167,7 @@ private struct FoldedPaper: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .background(theme.ink.opacity(hover ? 0.09 : 0.05))
+        .modifier(BlendFrost(theme: theme))
         .overlay(Rectangle().stroke(theme.ink.opacity(0.55), lineWidth: 0.8))
         .contentShape(Rectangle())
         .onTapGesture { store.newspaperRequests.send() }

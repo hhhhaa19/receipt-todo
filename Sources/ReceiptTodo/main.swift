@@ -356,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let auto = item("合并日历到今天 Merge Calendar into Day", #selector(toggleAutoAdd))
         auto.state = s.autoAddBrief ? .on : .off
         menu.addItem(auto)
-        let sound = item("撕纸声音 Tear Sound", #selector(toggleSound))
+        let sound = item("撕纸音效 Tear Sound", #selector(toggleSound))
         sound.state = s.sound ? .on : .off
         menu.addItem(sound)
         let login = item("开机启动 Launch at Login", #selector(toggleLogin))
@@ -435,7 +435,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 let options = Options.parse(CommandLine.arguments)
 if let path = options.writeSound {
-    try? TearSound.makeWAV(seed: 0x7EA2).write(to: URL(fileURLWithPath: path))
+    // --write-sound out.wav [count]: count > 1 writes out-1.wav … out-N.wav (the in-app variants)
+    let count = CommandLine.arguments.firstIndex(of: "--write-sound").flatMap {
+        $0 + 2 < CommandLine.arguments.count ? Int(CommandLine.arguments[$0 + 2]) : nil } ?? 1
+    for k in 0..<count {
+        let out = count == 1 ? path : path.replacingOccurrences(of: ".wav", with: "-\(k + 1).wav")
+        try? TearSound.makeWAV(seed: 0x7EA2 &+ UInt64(k) &* 0x9E37).write(to: URL(fileURLWithPath: out))
+    }
     exit(0)
 }
 if let targets = options.wallpaperPalette {

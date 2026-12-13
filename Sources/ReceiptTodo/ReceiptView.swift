@@ -53,7 +53,7 @@ struct ReceiptView: View {
         }
         .foregroundStyle(theme.ink)
         .frame(width: Layout.receiptWidth)
-        .modifier(SheetShadow(glass: theme.glass != nil))
+        .modifier(SheetShadow(glass: theme.glass != nil, none: theme.glass?.blend == true))
         .padding(Layout.margin)
         .onReceive(store.tearRequests) { animateTear($0) }
     }
@@ -156,6 +156,7 @@ struct TearableStrip: ViewModifier {
     func body(content: Content) -> some View {
         let detached = fall > 0
         content
+            .modifier(TextHalo(theme: theme))
             .background {
                 let shape = PaperShape(top: detached ? .ragged : .straight,
                                        bottom: detached ? .ragged : .straight,
@@ -278,6 +279,7 @@ struct HeaderStrip: View {
         .padding(.horizontal, Layout.pad)
         .padding(.top, PaperShape.tooth)
         .padding(.bottom, 4)
+        .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 11, shape: PaperShape(top: .zigzag, bottom: .straight, notchBottom: true))
         )
@@ -472,6 +474,7 @@ struct AllClearStrip: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
+        .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 300, shape: PaperShape(notchTop: true, notchBottom: true))
         )
@@ -540,6 +543,7 @@ struct FooterStrip: View {
         }
         .padding(.horizontal, Layout.pad)
         .padding(.bottom, PaperShape.tooth)
+        .modifier(TextHalo(theme: theme))
         .background(
             SheetFill(theme: theme, kraft: kraft, seed: 999, shape: PaperShape(top: .straight, bottom: .zigzag, notchTop: true))
         )
@@ -572,6 +576,7 @@ struct WidgetMenu: View {
                 ForEach(WidgetStyle.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.inline)
+            Toggle("撕纸音效 Tear Sound", isOn: $store.settings.sound)
             Toggle("跟随壁纸配色 Match Wallpaper", isOn: Binding(
                 get: { store.settings.followWallpaper },
                 set: { v in withAnimation(.easeInOut(duration: 0.8)) { store.settings.followWallpaper = v } }))
@@ -612,8 +617,11 @@ struct WindowDragArea: NSViewRepresentable {
 /// (the backdrop blur is a live AppKit view), so it gets a soft shadow shape behind it.
 struct SheetShadow: ViewModifier {
     let glass: Bool
+    var none = false
     func body(content: Content) -> some View {
-        if glass {
+        if none {
+            content
+        } else if glass {
             content.background(
                 // Shadow only outside the sheet: draw a shadowed slab, then punch its body out.
                 ZStack {

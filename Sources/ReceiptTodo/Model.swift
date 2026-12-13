@@ -101,7 +101,7 @@ struct Settings: Codable, Equatable {
     /// Tint paper / ink / stamps from the current desktop wallpaper.
     var followWallpaper = true
     /// Paper sheet or frosted glass.
-    var style: WidgetStyle = .glass
+    var style: WidgetStyle = .blend
 
     init() {}
 
