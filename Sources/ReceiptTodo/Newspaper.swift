@@ -398,6 +398,11 @@ struct NewspaperPage: View {
 
     // MARK: Schedule, assignments, notes
 
+    private static func nextDay(_ key: String) -> String? {
+        guard let d = Day.date(key), let n = Calendar.current.date(byAdding: .day, value: 1, to: d) else { return nil }
+        return Day.key(n)
+    }
+
     private static func weekday(_ key: String) -> String {
         guard let d = Day.date(key) else { return "" }
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "EEEE"
@@ -416,7 +421,9 @@ struct NewspaperPage: View {
         ForEach(Array(events.enumerated()), id: \.offset) { i, e in
             let day = BriefTime.dayKey(e.start)
             if multiDay, i == 0 || BriefTime.dayKey(events[i - 1].start) != day {
-                subhead(day == home ? "今天 TODAY" : "\(BriefTime.monthDay(e.start) ?? "") \(day.map { Self.weekday($0) } ?? "")")
+                subhead(day == home ? "今天 TODAY"
+                        : (day == Self.nextDay(home) ? "明日 TOMORROW"
+                           : "\(BriefTime.monthDay(e.start) ?? "") \(day.map { Self.weekday($0) } ?? "")"))
             }
             NPItem(url: nil, entry: e.entry, store: store, theme: theme, interactive: interactive) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {

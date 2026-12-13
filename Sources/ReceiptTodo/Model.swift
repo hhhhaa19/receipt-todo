@@ -42,6 +42,10 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var carried = false        // carried over from a previous day
     var sourceId: String? = nil // brief item this task came from ("cal:…", "asg:…")
     var url: String? = nil      // link from the brief item, opened with ↗
+    var kind: String? = nil     // brief kind: class/event/deadline/reminder/assignment
+    var isReminder: Bool { kind == "reminder" }
+    /// Calendar items belong to their own day and are never carried over.
+    var isCalendar: Bool { ["class", "event", "deadline", "reminder"].contains(kind ?? "") }
 }
 
 struct DayReceipt: Codable, Equatable {
@@ -211,12 +215,14 @@ final class TodoStore: ObservableObject {
         }
     }
     var visiblePeriods: [Period] { Period.allCases.filter { !isTorn($0) } }
-    var totalCount: Int { today.items.count }
-    var doneCount: Int { today.items.filter(\.done).count }
+    /// Reminders never count toward totals or the completion rate.
+    var countedItems: [TodoItem] { today.items.filter { !$0.isReminder } }
+    var totalCount: Int { countedItems.count }
+    var doneCount: Int { countedItems.filter(\.done).count }
     var completion: Double { totalCount == 0 ? 0 : Double(doneCount) / Double(totalCount) }
 
     func isComplete(_ p: Period) -> Bool {
-        let list = items(in: p)
+        let list = items(in: p).filter { !$0.isReminder }
         return !list.isEmpty && list.allSatisfy(\.done)
     }
 
@@ -301,14 +307,15 @@ final class TodoStore: ObservableObject {
     private func carried(from day: DayReceipt) -> [TodoItem] {
         guard settings.carryOver else { return [] }
         return day.items
-            .filter { !$0.done && !day.torn.contains($0.period) }
+            .filter { !$0.done && !$0.isCalendar && !day.torn.contains($0.period) }
             .map { var c = $0; c.id = UUID(); c.carried = true; return c }
     }
 
     private func archive(_ day: DayReceipt) {
         guard !day.items.isEmpty else { return }
+        let counted = day.items.filter { !$0.isReminder }
         let s = DaySummary(date: day.date, number: day.number,
-                           total: day.items.count, done: day.items.filter(\.done).count)
+                           total: counted.count, done: counted.filter(\.done).count)
         history.removeAll { $0.date == s.date }
         history.insert(s, at: 0)
         if history.count > historyLimit { history.removeLast(history.count - historyLimit) }
@@ -348,22 +355,63 @@ final class TodoStore: ObservableObject {
         save()
     }
 
+    /// True when the brief is for today (a stale brief merges nothing).
+    var briefIsCurrent: Bool {
+        guard case .loaded(let b) = brief else { return false }
+        return b.date == nil || b.date == today.date
+    }
+
+    /// Merge today's calendar (and assignments due today) into the sections.
+    /// Each source id is merged at most once per day, so deleting a merged
+    /// item hides it for the rest of the day.
     func applyBriefAutoAdd() {
-        guard settings.autoAddBrief, case .loaded(let b) = brief, b.date == nil || b.date == today.date else { return }
+        guard settings.autoAddBrief, briefIsCurrent, case .loaded(let b) = brief else { return }
         let done = Set(today.addedSources ?? [])
         var changed = false
         for e in b.autoAddEntries where !done.contains(e.sourceId) && !hasTask(from: e.sourceId) {
-            insert(e)
+            if let i = duplicateIndex(of: e) {
+                // Same title + time already on the list (typed by hand, or a
+                // recurring event merged under another id): keep one line.
+                if today.items[i].sourceId == nil {
+                    today.items[i].sourceId = e.sourceId
+                    today.items[i].kind = today.items[i].kind ?? e.kind
+                    today.items[i].url = today.items[i].url ?? e.url
+                }
+                markAdded(e.sourceId)
+            } else {
+                insert(e)
+            }
             changed = true
         }
         if changed { save() }
     }
 
+    private func duplicateIndex(of e: BriefEntry) -> Int? {
+        let keys = Set([e.matchTitle, e.text].compactMap { $0 }.map(TodoStore.norm))
+        return today.items.firstIndex { item in
+            item.time == e.time && keys.contains(TodoStore.norm(item.text))
+        }
+    }
+
+    /// Lowercased, without spaces, punctuation or a leading emoji marker.
+    static func norm(_ s: String) -> String {
+        var t = s.lowercased()
+        if t.hasPrefix("截止 ") { t = String(t.dropFirst(3)) }
+        if let at = t.range(of: " @") { t = String(t[..<at.lowerBound]) }
+        return String(t.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) && !$0.properties.isEmojiPresentation
+        }.map(Character.init))
+    }
+
     private func insert(_ e: BriefEntry) {
         today.items.append(TodoItem(period: e.period, time: e.time, text: e.text,
-                                    sourceId: e.sourceId, url: e.url))
+                                    sourceId: e.sourceId, url: e.url, kind: e.kind))
+        markAdded(e.sourceId)
+    }
+
+    private func markAdded(_ id: String) {
         var s = today.addedSources ?? []
-        if !s.contains(e.sourceId) { s.append(e.sourceId) }
+        if !s.contains(id) { s.append(id) }
         today.addedSources = s
     }
 

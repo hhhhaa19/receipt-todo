@@ -311,7 +311,8 @@ struct SectionStrip: View {
                     .background(RoundedRectangle(cornerRadius: 2).fill(theme.ink))
                 Text("\(period.zh) \(period.en)").font(.receipt(12, .bold))
                 Spacer()
-                Text("\(items.filter(\.done).count)/\(items.count)")
+                let counted = items.filter { !$0.isReminder }
+                Text("\(counted.filter(\.done).count)/\(counted.count)")
                     .font(.receipt(11))
                     .foregroundStyle(theme.faint)
             }
@@ -390,8 +391,9 @@ struct TodoRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(item.done ? "[×]" : "[ ]")
-                .font(.receipt(12, .semibold))
+            Text(item.isReminder ? (item.done ? "(×)" : "( )") : (item.done ? "[×]" : "[ ]"))
+                .font(.receipt(item.isReminder ? 11 : 12, .semibold))
+                .foregroundStyle(item.isReminder ? theme.faint : theme.ink)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { store.toggle(item.id) } }
             Text(item.time ?? "--:--")
@@ -407,9 +409,9 @@ struct TodoRow: View {
                     .onChange(of: focused) { _, f in if !f { editing = false } }
             } else {
                 Text(item.text)
-                    .font(.receipt(12))
+                    .font(.receipt(item.isReminder ? 11 : 12))
                     .strikethrough(item.done, color: theme.ink)
-                    .foregroundStyle(item.done ? theme.faint : theme.ink)
+                    .foregroundStyle(item.done || item.isReminder ? theme.faint : theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .onTapGesture(count: 2) { beginEdit() }
             }
@@ -422,10 +424,11 @@ struct TodoRow: View {
                     .onTapGesture { openBriefURL(url) }
                     .help(url)
             }
-            Text(item.done ? "OK" : (item.carried ? "↻" : "··"))
-                .font(.receipt(10, item.done ? .bold : .regular))
-                .foregroundStyle(item.done ? theme.ink : theme.faint)
-                .help(item.carried ? "昨天带过来的 carried over" : "")
+            Text(item.isReminder ? "提醒" : (item.done ? "OK" : (item.carried ? "↻" : "··")))
+                .font(.receipt(item.isReminder ? 8 : 10, item.done && !item.isReminder ? .bold : .regular))
+                .foregroundStyle(item.done && !item.isReminder ? theme.ink : theme.faint)
+                .help(item.isReminder ? "提醒，不计入完成率 Reminder, not counted"
+                      : (item.carried ? "昨天带过来的 carried over" : ""))
         }
         .contextMenu {
             Button(item.done ? "标为未完成 Mark Undone" : "标为完成 Mark Done") { store.toggle(item.id) }

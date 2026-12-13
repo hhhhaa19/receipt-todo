@@ -53,10 +53,9 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 
 Any scheduled script or agent writes a daily brief as JSON. The app only *reads* that file. It makes no network calls and has no Gmail, Calendar or API access. The brief appears in two places:
 
-1. **On the receipt**, a slip between the header and the day sections holds:
-   - the combined **日程 · 提醒 SCHEDULE** list (calendar events and reminders, ordered by time);
-   - any assignments (作业 DUE);
-   - a slim **folded newspaper** strip: `今日简报 THE DAILY BRIEF · 12月13日 / 投递 2 · 回信 1 · 邮件 3 · 要闻 5 ▸`.
+1. **On the receipt**, today's calendar is **merged into 上午 / 下午 / 晚上**: each item sits at its start time alongside your own to-dos, so nothing is listed twice. A slim slip between the header and the day sections then holds only:
+   - a one-line **作业 DUE** list of upcoming assignments (not due today);
+   - a **folded newspaper** strip: `今日简报 THE DAILY BRIEF · 12月13日 / 投递 2 · 回信 1 · 邮件 3 · 要闻 5 ▸`.
 2. **Click the folded strip** (or menu bar → *Unfold Daily Brief*) and it unfolds into **小步日报 THE DAILY STRIDE**. This is a large broadsheet page centred on screen, about 74 % × 86 % of it. It has a masthead, a date line and issue number, ruled columns, serif type and paper texture with fold creases, and it follows the paper theme (newsprint or aged kraft). The page holds:
    - **头版要闻:** news grouped 经济 / AI / AI INFRA; the first story is the large lead and each area shows at most 3 stories.
    - **求职版:** a count box, then replies with their actions, applications and new leads.
@@ -79,12 +78,18 @@ Any scheduled script or agent writes a daily brief as JSON. The app only *reads*
 **Behaviour**
 - **Missing file** shows a one-line `暂无简报 NO BRIEF YET`. **Invalid JSON** shows `简报格式有误 BRIEF UNREADABLE`. Neither crashes the app.
 - **Lenient parsing:** every field is optional and unknown fields are ignored. An array element that fails to parse is skipped without dropping the rest of the file. Empty strings are treated as missing.
-- **Reminders** are `schedule` items with `kind: "reminder"`, such as 💊 vitamins or 💧 water. They are shown in the same time-ordered list in a lighter style.
+- **Calendar merge** (menu bar → *合并日历到今天 Merge Calendar into Day*, on by default):
+  - On every reload, the following become items in the matching section: every `schedule` item (`class`, `event`, `deadline`, `reminder`) dated on the brief's `date`, plus assignments with `dueToday: true`.
+  - Classes, events and deadlines are normal checkable tasks.
+  - **Reminders** (`kind: "reminder"`, such as 💊 vitamins or 💧 water) appear inline in a lighter style, with a `( )` box, an emoji or ⏰ marker and a 提醒 tag. You can check them off, but they never count toward totals, section counts or the completion rate.
+  - **No duplicates:** if a to-do with the same title and time already exists (typed by hand, or another copy of a recurring event), the calendar item is folded into that line. Titles are compared ignoring spaces, punctuation, full-/half-width brackets and emoji.
+  - **Other days:** items dated on another day (e.g. tomorrow's copy of a recurring event) are never put on the receipt. They appear only in the newspaper's 今日日程 column, under a **明日 TOMORROW** sub-head.
+  - **Deleting** a merged item hides it for the rest of that day: each source id is merged at most once per day.
+  - Calendar items are never carried over to the next day.
+- **Stale brief:** when the brief's `date` is not today, nothing is merged. The receipt shows only the folded newspaper strip, with its date in red.
 - **Links:** clicking an item that has a `url` opens it in the default browser. Only http, https and mailto links are opened. A to-do added from a linked item shows `↗` to open it again.
-- **Adding to-dos:** every item, on the receipt and in the newspaper, has a `+` that adds it as a to-do. The section depends on its time: 上午 before 12:00, 下午 before 18:00, 晚上 otherwise; items without a time go to 下午. Each task records its source id, so the same item is never added twice and shows `✓` once added.
-- **Auto-add** (menu bar → *Auto-add Classes & Due Today*, on by default): on every reload, schedule items with `kind` `class` or `deadline`, and assignments with `dueToday: true`, become to-dos. Reminders and plain events are never auto-added. Auto-add only runs when the brief's `date` is today. Added ids are remembered for the day, so an auto-added task you delete is not added back.
-- **Schedule header:** click it to collapse the receipt slip to a one-line summary. `更新于 HH:MM` shows `generatedAt`. A brief for another day is labelled in red.
-- **Height:** a long schedule scrolls inside the slip (220 pt cap). The newspaper's columns scroll individually.
+- **Adding to-dos:** every item in the newspaper has a `+` that adds it as a to-do. The section depends on its time: 上午 before 12:00, 下午 before 18:00, 晚上 otherwise; items without a time go to 下午. Each task records its source id, so the same item is never added twice and shows `✓` once added.
+- **Newspaper columns** scroll individually when they are long.
 - **Tearing:** drag the slip down to tear it off like a section. It comes back when a brief with a newer `generatedAt` arrives, or via *Restore Torn Sections*.
 
 **Schema (version 1)**, see [`docs/sample-brief.json`](docs/sample-brief.json) for a complete example:
@@ -131,7 +136,7 @@ Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put th
 B=dist/ReceiptTodo.app/Contents/MacOS/ReceiptTodo
 $B --data-dir /tmp/rt-demo --demo --theme kraft --level floating --position 200,80 \
    --print-window-id --demo-tear morning --demo-tear-after 2 --slow-tear 3
-# --demo-tear also accepts `brief`; --brief-full lifts the slip's scroll cap;
+# --demo-tear also accepts `brief`;
 # --open-newspaper unfolds the newspaper on launch (prints NEWS_WINDOW_ID); --slow-unfold 4 slows the animation
 screencapture -o -l <WINDOW_ID> shot.png
 $B --write-sound tear.wav        # export the synthesized tear sound
@@ -146,7 +151,7 @@ Sources/ReceiptTodo/
   main.swift         app entry, menu bar item, widget window, CLI flags
   Model.swift        tasks, day rollover, history, brief auto-add, JSON persistence
   Brief.swift        brief.json model (lenient decoding), time helpers, file watcher
-  BriefView.swift    the schedule slip and folded-newspaper strip on the receipt
+  BriefView.swift    the slim brief slip (upcoming assignments + folded newspaper)
   Newspaper.swift    the unfolded broadsheet page, unfold/fold animation and window
   ReceiptView.swift  receipt UI, rows, tear gesture + animation
   Paper.swift        paper shapes (zigzag / notches / ragged), textures, barcode, @Local

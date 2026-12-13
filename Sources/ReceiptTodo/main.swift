@@ -17,7 +17,6 @@ struct Options {
     var topLeft: CGPoint?
     var writeSound: String?
     var writeIcon: String?
-    var briefFull = false
     var openNewspaper = false
 
     static func parse(_ args: [String]) -> Options {
@@ -41,7 +40,6 @@ struct Options {
                 }
             case "--write-sound": o.writeSound = next()
             case "--write-icon": o.writeIcon = next()
-            case "--brief-full": o.briefFull = true
             case "--open-newspaper": o.openNewspaper = true
             case "--slow-unfold": NewspaperController.unfoldDuration = next().flatMap(Double.init) ?? 0.75
             default: break
@@ -69,6 +67,8 @@ let demoItems: [TodoItem] = [
     TodoItem(period: .afternoon, time: nil, text: "读论文第 3 节", done: false, carried: true),
     TodoItem(period: .evening, time: "19:00", text: "做饭：番茄炒蛋", done: false),
     TodoItem(period: .evening, time: "21:30", text: "背 20 个单词", done: false),
+    // Typed by hand; the sample brief has the same 21:00 calendar event, which should merge into this line.
+    TodoItem(period: .evening, time: "21:00", text: "Reading club（读书会）", done: false),
 ]
 
 // MARK: - Window
@@ -205,7 +205,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let s = options.slowTear { TearTiming.fall = s }
-        if options.briefFull { Layout.briefMaxHeight = 5000 }
         store = TodoStore(directory: options.dataDir ?? Options.defaultDataDir())
         if options.demo { store.load(demo: demoItems, number: 42) }
         if let t = options.theme { store.settings.theme = t }
@@ -323,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let carry = item("未完成的带到明天 Carry Over Unfinished", #selector(toggleCarry))
         carry.state = s.carryOver ? .on : .off
         menu.addItem(carry)
-        let auto = item("简报自动加入待办 Auto-add Classes & Due Today", #selector(toggleAutoAdd))
+        let auto = item("合并日历到今天 Merge Calendar into Day", #selector(toggleAutoAdd))
         auto.state = s.autoAddBrief ? .on : .off
         menu.addItem(auto)
         let sound = item("撕纸声音 Tear Sound", #selector(toggleSound))

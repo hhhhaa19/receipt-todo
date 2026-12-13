@@ -202,6 +202,8 @@ struct BriefEntry {
     var time: String?
     var period: Period
     var url: String?
+    var kind: String? = nil        // schedule kind, or "assignment"
+    var matchTitle: String? = nil  // bare title used to find a hand-typed duplicate
 }
 
 extension BriefEvent {
@@ -209,9 +211,14 @@ extension BriefEvent {
     var entry: BriefEntry {
         let t = title ?? "(无标题)"
         let loc = location?.trimmingCharacters(in: .whitespaces)
-        let text = kind == "deadline" ? "截止 \(t)" : ((loc?.isEmpty == false) ? "\(t) @\(loc!)" : t)
+        let text: String
+        switch kind {
+        case "deadline": text = "截止 \(t)"
+        case "reminder": text = t.first.map { $0.isEmojiLike } == true ? t : "⏰ \(t)"
+        default: text = (loc?.isEmpty == false) ? "\(t) @\(loc!)" : t
+        }
         return BriefEntry(sourceId: sourceId, text: text, time: BriefTime.hhmm(start),
-                          period: BriefTime.period(start), url: nil)
+                          period: BriefTime.period(start), url: nil, kind: kind ?? "event", matchTitle: t)
     }
 }
 
@@ -222,7 +229,8 @@ extension BriefAssignment {
         let today = dueToday == true
         return BriefEntry(sourceId: sourceId, text: "作业 \(t)",
                           time: today ? BriefTime.hhmm(due) : nil,
-                          period: today ? BriefTime.period(due) : .afternoon, url: url)
+                          period: today ? BriefTime.period(due) : .afternoon, url: url,
+                          kind: "assignment", matchTitle: title)
     }
 }
 
@@ -275,13 +283,23 @@ extension Brief {
         (jobs.applied.count, jobs.replies.count, jobs.leads.count, emails.count, news.count)
     }
 
-    /// Items that become to-dos automatically: classes, deadlines, and assignments due today.
-    /// Reminders and plain events are never auto-added.
-    var autoAddEntries: [BriefEntry] {
-        let events = schedule.filter { ["class", "deadline"].contains($0.kind ?? "") }.map(\.entry)
-        let due = assignments.filter { $0.dueToday == true }.map(\.entry)
-        return events + due
+    /// Schedule items that fall on the brief's own date (recurring copies on
+    /// other days are left to the newspaper).
+    var ownDaySchedule: [BriefEvent] {
+        sortedSchedule.filter { e in
+            guard let d = date, let k = BriefTime.dayKey(e.start) else { return true }
+            return k == d
+        }
     }
+
+    /// Items merged into the day's sections: every schedule item (class,
+    /// event, deadline, reminder) on the brief's date, plus assignments due today.
+    var autoAddEntries: [BriefEntry] {
+        ownDaySchedule.map(\.entry) + assignments.filter { $0.dueToday == true }.map(\.entry)
+    }
+
+    /// Assignments not due today (shown as a compact line on the receipt).
+    var upcomingAssignments: [BriefAssignment] { assignments.filter { $0.dueToday != true } }
 }
 
 // MARK: - Watcher
@@ -343,5 +361,12 @@ final class BriefWatcher {
             return
         }
         store.setBrief(.loaded(brief))
+    }
+}
+
+extension Character {
+    /// Rough "starts with an emoji" check for reminder titles like "💊 …".
+    var isEmojiLike: Bool {
+        unicodeScalars.first.map { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238C) } ?? false
     }
 }
