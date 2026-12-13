@@ -239,40 +239,29 @@ struct HeaderStrip: View {
     var body: some View {
         let date = Day.date(store.today.date) ?? Date()
         let doy = Calendar.current.ordinality(of: .day, in: .year, for: date) ?? 1
-        VStack(spacing: 5) {
-            VStack(spacing: 3) {
-                Text("✦ LITTLE STEPS STORE ✦")
-                    .font(.receipt(13, .bold))
-                    .tracking(1)
+        let no = String(format: "%04d", store.today.number)
+        // Compact: two title lines, two info lines (the receipt has to fit on the desktop).
+        VStack(spacing: 4) {
+            VStack(spacing: 1) {
                 Text("小 步 商 店")
-                    .font(.system(size: 17, weight: .heavy, design: .serif))
-                    .tracking(4)
-                Text("今日待办 · TO-DO RECEIPT")
-                    .font(.receipt(10))
+                    .font(.system(size: 15, weight: .heavy, design: .serif))
+                    .tracking(3)
+                Text("✦ LITTLE STEPS STORE · TO-DO RECEIPT ✦")
+                    .font(.receipt(9, .semibold))
+                    .tracking(0.3)
                     .foregroundStyle(theme.faint)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 14)
+            .padding(.top, 8)
 
-            Rule(color: theme.faint).padding(.vertical, 3)
+            Rule(color: theme.faint).padding(.vertical, 1)
 
-            VStack(spacing: 2) {
-                row("NO. \(String(format: "%04d", store.today.number))", Self.dateF.string(from: date))
-                row("\(Self.enDay.string(from: date).uppercased()) \(Self.zhDay.string(from: date))",
-                    "DAY \(doy)")
-                row("收银 CASHIER", "你自己 YOU")
+            VStack(spacing: 1) {
+                row("NO. \(no) · 收银 你自己", Self.dateF.string(from: date))
+                row("\(Self.enDay.string(from: date).uppercased()) \(Self.zhDay.string(from: date))", "DAY \(doy)")
             }
-            .font(.receipt(11))
-
-            Rule(color: theme.faint).padding(.vertical, 3)
-            HStack {
-                Text("ITEM 项目")
-                Spacer()
-                Text("STATUS")
-            }
-            .font(.receipt(10))
-            .foregroundStyle(theme.faint)
-            .padding(.bottom, 4)
+            .font(.receipt(10.5))
+            .padding(.bottom, 2)
         }
         .padding(.horizontal, Layout.pad)
         .padding(.top, PaperShape.tooth)
