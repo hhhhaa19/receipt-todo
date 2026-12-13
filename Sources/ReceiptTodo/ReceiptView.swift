@@ -54,7 +54,6 @@ struct ReceiptView: View {
         .foregroundStyle(theme.ink)
         .frame(width: Layout.receiptWidth)
         .modifier(SheetShadow(glass: theme.glass != nil, none: theme.glass?.blend == true))
-        .environment(\.receiptHover, store.pointerOver)
         .padding(Layout.margin)
         .onReceive(store.tearRequests) { animateTear($0) }
     }
@@ -572,9 +571,6 @@ struct WidgetMenu: View {
             }
             .pickerStyle(.inline)
             Toggle("撕纸音效 Tear Sound", isOn: $store.settings.sound)
-            Toggle("跟随壁纸配色 Match Wallpaper", isOn: Binding(
-                get: { store.settings.followWallpaper },
-                set: { v in withAnimation(.easeInOut(duration: 0.8)) { store.settings.followWallpaper = v } }))
             Divider()
             Button("恢复撕掉的段 Restore Torn") { withAnimation { store.restoreTorn() } }
             Button("打印新小票 New Receipt") { withAnimation { store.startNewReceipt() } }
