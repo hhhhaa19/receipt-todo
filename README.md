@@ -129,6 +129,14 @@ Any scheduled script or agent can write a daily brief as JSON. The app only *rea
 
 Times are displayed in the Mac's local time zone. Items without an `id` get a stable id from their content: `cal:title@start`, `asg:course:title`, `job:kind:company:role`, `news:headline`.
 
+### Daily brief from your own bot
+
+Any bot, agent or plain script can feed the receipt. It only has to write one JSON file.
+
+- [`docs/brief-format.md`](docs/brief-format.md): every field, how the app uses it, and how to write the file safely.
+- [`docs/brief-schema.json`](docs/brief-schema.json): JSON Schema (draft 2020-12) to validate your output.
+- [`docs/daily-brief-prompt.md`](docs/daily-brief-prompt.md): a copy-paste prompt for Claude Code, Codex or any agent, with launchd and cron examples, plus a short no-AI script.
+
 ## Launch at login
 
 Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put the app in `/Applications` first, because macOS registers the app at its current path. If macOS refuses (rare with ad-hoc-signed apps), add it by hand: System Settings → General → Login Items → **+** → ReceiptTodo.

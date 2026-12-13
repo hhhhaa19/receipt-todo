@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:receipt-todo:brief:v1",
+  "title": "ReceiptTodo brief.json (version 1)",
+  "description": "Daily brief read by the ReceiptTodo widget from ~/Library/Application Support/ReceiptTodo/brief.json. Every field is optional and unknown fields are ignored. The app is more lenient than this schema: an array element whose fields have the wrong type is skipped instead of failing the file, a wrongly typed top-level scalar (version, date, generatedAt) is treated as missing, and enum values the app does not know fall back to a default (see each field). Use this schema to check that your writer produces what the app expects.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Schema version. Write 1.",
+      "type": "integer",
+      "const": 1
+    },
+    "date": {
+      "description": "Local date the brief is for (YYYY-MM-DD). Compared verbatim with today's date: if it differs, the brief is stale (date shown in red, nothing merged). If omitted, the brief is treated as current.",
+      "$ref": "#/$defs/day"
+    },
+    "generatedAt": {
+      "description": "When the brief was written. Used as the brief's identity: a torn-off brief slip comes back when a brief with a different generatedAt arrives.",
+      "$ref": "#/$defs/dateTime"
+    },
+    "schedule": {
+      "description": "Calendar items and reminders. Items dated on `date` are merged into the receipt's 上午/下午/晚上 sections; items on other days appear only in the newspaper.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" }
+    },
+    "assignments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/assignment" }
+    },
+    "jobs": {
+      "type": "object",
+      "properties": {
+        "applied": { "description": "Applications sent recently.", "type": "array", "items": { "$ref": "#/$defs/job" } },
+        "replies": { "description": "Replies from companies that need an action.", "type": "array", "items": { "$ref": "#/$defs/job" } },
+        "leads":   { "description": "Openings found but not applied to yet.", "type": "array", "items": { "$ref": "#/$defs/job" } }
+      }
+    },
+    "emails": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/email" }
+    },
+    "news": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/news" }
+    },
+    "notes": {
+      "description": "Free-text one-liners shown in the newspaper's NOTES box.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "day": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "examples": ["2026-12-14"]
+    },
+    "dateTime": {
+      "description": "A date (YYYY-MM-DD, no clock time) or a date-time. Accepted date-time forms: local time without offset as YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss (interpreted in the Mac's time zone), or RFC 3339 with seconds and an offset, optionally with fractional seconds (2026-12-14T08:00:00Z, 2026-12-14T08:00:00.000-06:00). A value without 'T' has no clock time.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?|T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}))?$",
+      "examples": ["2026-12-14T10:00:00", "2026-12-14T10:00", "2026-12-14T16:00:00Z", "2026-12-16"]
+    },
+    "url": {
+      "description": "Opened in the default browser or mail app when clicked. Only http, https and mailto links are opened; others are ignored.",
+      "type": "string",
+      "examples": ["https://example.com/item/1"]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "id": { "description": "Stable id (e.g. the calendar event id). Defaults to cal:<title>@<start>. Each id is merged at most once per day.", "type": "string" },
+        "start": { "description": "Start time. Its hour picks the section: before 12:00 上午, before 18:00 下午, otherwise 晚上; without a clock time the item goes to 下午 with no time.", "$ref": "#/$defs/dateTime" },
+        "end": { "description": "End time (currently informational).", "$ref": "#/$defs/dateTime" },
+        "title": { "description": "Shown as the task text. Defaults to (无标题).", "type": "string" },
+        "location": { "description": "Appended as ' @location' for class and event items when non-empty.", "type": "string" },
+        "kind": {
+          "description": "class / event: normal checkable task. deadline: shown as '截止 <title>'. reminder: lighter style, prefixed with ⏰ unless the title starts with an emoji, never counted in totals. Missing or unknown values behave like event.",
+          "type": "string",
+          "enum": ["class", "event", "deadline", "reminder"]
+        }
+      }
+    },
+    "assignment": {
+      "type": "object",
+      "properties": {
+        "id": { "description": "Stable id. Defaults to asg:<course>:<title>.", "type": "string" },
+        "course": { "type": "string" },
+        "title": { "type": "string" },
+        "due": { "description": "Due date or date-time.", "$ref": "#/$defs/dateTime" },
+        "url": { "$ref": "#/$defs/url" },
+        "dueToday": { "description": "true: merged into today's sections as '作业 <title> · <course>' at its due time. Otherwise listed on the receipt's 作业 DUE line.", "type": "boolean" }
+      }
+    },
+    "job": {
+      "type": "object",
+      "properties": {
+        "company": { "type": "string" },
+        "role": { "type": "string" },
+        "date": { "description": "Free-form date, e.g. when you applied.", "type": "string" },
+        "summary": { "description": "One line, used mainly for replies.", "type": "string" },
+        "action": { "description": "What to do next, used mainly for replies.", "type": "string" },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "email": {
+      "type": "object",
+      "properties": {
+        "id": { "description": "Stable id (e.g. message id). Defaults to mail:<from>:<subject>.", "type": "string" },
+        "from": { "description": "Sender display name.", "type": "string" },
+        "subject": { "type": "string" },
+        "summary": { "description": "One-line summary.", "type": "string" },
+        "action": { "description": "What to do, if anything.", "type": "string" },
+        "priority": {
+          "description": "high (case-insensitive) is listed first and marked 急; anything else counts as normal.",
+          "type": "string",
+          "enum": ["high", "normal"]
+        },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "news": {
+      "type": "object",
+      "properties": {
+        "area": {
+          "description": "Newspaper section: economy (经济 ECONOMY), ai (AI), ai_infra (AI INFRA). Missing or other values go to 其他 OTHER. At most 3 stories per area; the first news item is the lead story.",
+          "type": "string",
+          "enum": ["economy", "ai", "ai_infra"]
+        },
+        "headline": { "type": "string" },
+        "summary": { "description": "One line.", "type": "string" },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    }
+  }
+}
