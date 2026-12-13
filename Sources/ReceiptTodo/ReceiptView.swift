@@ -53,7 +53,7 @@ struct ReceiptView: View {
         }
         .foregroundStyle(theme.ink)
         .frame(width: Layout.receiptWidth)
-        .modifier(SheetShadow(glass: theme.glass != nil, none: theme.glass?.blend == true))
+        .modifier(SheetShadow(glass: theme.glass != nil, none: theme.glass?.blend == true || theme.glass?.vibrant == true))
         .padding(Layout.margin)
         .onReceive(store.tearRequests) { animateTear($0) }
     }
