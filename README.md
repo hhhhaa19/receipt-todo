@@ -1,6 +1,6 @@
 # Receipt Todo · 小票待办
 
-A small macOS desktop to-do widget that looks like a shop receipt. Each part of the day (上午 / 下午 / 晚上) is its own strip of paper. When a strip is done, you tear it off along the perforation: it curls and drops away with a synthesized paper-rip sound, and the rest of the receipt closes the gap.
+A small macOS desktop to-do widget that looks like a shop receipt. Each part of the day (上午 / 下午 / 晚上) is its own strip of paper. When a strip is done, click its perforation to tear it off: it curls and drops away with a synthesized paper-rip sound, and the rest of the receipt closes the gap.
 
 | Thermal white 热敏白纸 | Kraft 牛皮黄纸 | Mid-tear 撕纸中 | After tearing 撕完 |
 |---|---|---|---|
@@ -36,8 +36,16 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Complete / un-complete | Click the `[ ]` box. |
 | Edit | Double-click the task text, or right-click → 编辑 Edit. |
 | Delete / move to another section | Right-click the task. |
-| **Tear a section off** | Drag the strip just above the dotted perforation (where the ✂ is) **downward**. Short drags spring back. Once a section is fully done, a single click on that strip also tears it. The menu bar's *Tear Completed Sections* tears every finished section in turn. |
+| **Tear a section off** | Click the ✂ line along the bottom perforation of the section. The whole row is the click target, and hovering lifts the strip slightly. Task lines and *+ 添加* never tear. A torn section counts as finished (做完一件，撕掉一段). If it still has unfinished tasks, the app asks once: **还有 N 项没完成，撕掉就算完成？** Choosing **撕掉算完成** marks them done and tears the section; **取消** leaves everything as it was. The menu bar's *Tear Completed Sections* tears every finished section in turn. |
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
+
+The footer counts every task except reminders and updates as soon as you check, uncheck, add, delete or tear, or when a brief merges. If a calendar merge (or a move or + chip) drops a new unfinished task into a section you already tore, that section comes back so the task isn't hidden. Receipts torn under the old rules, where tearing didn't finish the tasks, are fixed on launch: tasks in sections already torn today are marked done.
+
+![tear confirm](docs/screenshots/tear-confirm.png)
+
+| Before the fix | After |
+| --- | --- |
+| ![footer before](docs/screenshots/footer-before.png) | ![footer after](docs/screenshots/footer-after.png) |
 | Move the widget | Drag the store name at the top. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
@@ -90,7 +98,7 @@ Any scheduled script or agent writes a daily brief as JSON. The app only *reads*
 - **Links:** clicking an item that has a `url` opens it in the default browser. Only http, https and mailto links are opened. A to-do added from a linked item shows `↗` to open it again.
 - **Adding to-dos:** every item in the newspaper has a `+` that adds it as a to-do. The section depends on its time: 上午 before 12:00, 下午 before 18:00, 晚上 otherwise; items without a time go to 下午. Each task records its source id, so the same item is never added twice and shows `✓` once added.
 - **Newspaper columns** scroll individually when they are long.
-- **Tearing:** drag the slip down to tear it off like a section. It comes back when a brief with a newer `generatedAt` arrives, or via *Restore Torn Sections*.
+- **Tearing:** click the slip's ✂ line to tear it off like a section (no dialog, since the brief has no tasks to finish). It comes back when a brief with a newer `generatedAt` arrives, or via *Restore Torn Sections*.
 
 **Schema (version 1)**, see [`docs/sample-brief.json`](docs/sample-brief.json) for a complete example:
 
@@ -125,7 +133,7 @@ Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put th
 ## Design notes
 
 - **Not a WidgetKit widget.** WidgetKit widgets are static snapshots that only accept taps on buttons and App Intents. They can't track a drag, run a custom animation or play a sound, so the tear interaction is impossible there. Instead, this is a borderless, transparent `NSPanel` placed just above the desktop-icon layer. It behaves like a desktop widget but stays fully interactive.
-- **Tear animation:** while you drag, the strip peels toward you (a 3D rotation around its top perforation plus curl shading). On release, its edges turn ragged and it falls, rotates and fades. The window temporarily grows so the strip has room to fall, then the remaining strips close the gap with a spring animation.
+- **Tear animation:** on hover the strip lifts slightly. On click it peels toward you (a 3D rotation around its top perforation plus curl shading), its edges turn ragged and it falls, rotates and fades. The window temporarily grows so the strip has room to fall, then the remaining strips close the gap with a spring animation.
 - **Sound:** `TearSound.swift` synthesizes a 0.6 s clip at launch: band-limited noise plus randomly spawned "fibre snap" grains. No audio files are bundled.
 - **Idle cost:** no timers or repeating animations, so the app uses ~0 % CPU when idle. The day change is driven by `NSCalendarDayChanged` and wake notifications.
 - **`@Local` instead of `@State`:** in current SDKs `@State` is a macro whose plugin ships only with full Xcode. A tiny `@Local` property wrapper (in `Paper.swift`) wraps `State`, which lets the project build with the Command Line Tools alone.
@@ -153,7 +161,7 @@ Sources/ReceiptTodo/
   Brief.swift        brief.json model (lenient decoding), time helpers, file watcher
   BriefView.swift    the slim brief slip (upcoming assignments + folded newspaper)
   Newspaper.swift    the unfolded broadsheet page, unfold/fold animation and window
-  ReceiptView.swift  receipt UI, rows, tear gesture + animation
+  ReceiptView.swift  receipt UI, rows, click-to-tear + animation
   Paper.swift        paper shapes (zigzag / notches / ragged), textures, barcode, @Local
   TearSound.swift    procedural paper-tear sound
   Icon.swift         app icon drawn in code

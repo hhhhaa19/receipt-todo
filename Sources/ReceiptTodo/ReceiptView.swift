@@ -29,8 +29,7 @@ struct ReceiptView: View {
             if store.showsBrief {
                 BriefStrip(store: store, theme: theme, kraft: kraft,
                            peel: peel[.brief] ?? 0, fall: fall[.brief] ?? 0,
-                           onPeel: { v in onPeel(.brief, v) },
-                           onRelease: { onRelease(.brief, $0) },
+                           onHover: { hoverTear(.brief, $0) },
                            onTear: { animateTear(.brief) })
                     .zIndex(lifted(.brief) ? 10 : 0)
                     .transition(.opacity)
@@ -40,8 +39,7 @@ struct ReceiptView: View {
                 SectionStrip(
                     store: store, period: p, theme: theme, kraft: kraft,
                     peel: peel[id] ?? 0, fall: fall[id] ?? 0,
-                    onPeel: { v in onPeel(id, v) },
-                    onRelease: { onRelease(id, $0) },
+                    onHover: { hoverTear(id, $0) },
                     onTear: { animateTear(id) }
                 )
                 .zIndex(lifted(id) ? 10 : 0)
@@ -63,17 +61,35 @@ struct ReceiptView: View {
 
     private func lifted(_ id: StripID) -> Bool { (fall[id] ?? 0) > 0 || (peel[id] ?? 0) > 0 }
 
-    private func onPeel(_ id: StripID, _ v: CGFloat) {
-        if fall[id] == nil { peel[id] = v }
+    /// Hovering the tear line lifts the strip a hair, as a hint that a click tears it.
+    private func hoverTear(_ id: StripID, _ on: Bool) {
+        guard fall[id] == nil else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { peel[id] = on ? 0.12 : 0 }
     }
 
-    private func onRelease(_ id: StripID, _ tear: Bool) {
-        if tear { animateTear(id) }
-        else { withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { peel[id] = 0 } }
+    private func springBack(_ id: StripID) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { peel[id] = 0 }
+    }
+
+    /// A torn section counts as finished, so tearing one with open tasks asks first.
+    private func confirmTear(_ p: Period) -> Bool {
+        let n = store.unfinishedCount(p)
+        guard n > 0 else { return true }
+        let alert = NSAlert()
+        alert.messageText = "还有 \(n) 项没完成，撕掉就算完成？"
+        alert.informativeText = "\(p.zh) \(p.en): \(n) unfinished. Tearing marks them done."
+        alert.addButton(withTitle: "撕掉算完成")
+        alert.addButton(withTitle: "取消")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func animateTear(_ id: StripID) {
         guard fall[id] == nil, !store.isTorn(id) else { return }
+        if case .period(let p) = id, !confirmTear(p) {
+            springBack(id)
+            return
+        }
         store.isTearing = true
         if store.settings.sound { TearSound.play() }
         if peel[id] == nil { peel[id] = 0 }
@@ -100,7 +116,7 @@ struct ReceiptView: View {
 
 // MARK: - Tear effect
 
-/// Peel (while dragging) and fall (after release). Animatable so the
+/// Peel (hover hint, then the start of the tear) and fall. Animatable so the
 /// non-linear fall curve is evaluated every frame.
 struct TearEffect: ViewModifier, Animatable {
     var peel: CGFloat
@@ -160,52 +176,45 @@ struct TearableStrip: ViewModifier {
     }
 }
 
-/// The row just above a perforation: drag it down (or click it once the strip
-/// is "complete") to tear the strip off.
+/// The full-width row that sits on a strip's perforation: one click tears the
+/// strip off. It is its own row below the tasks and the add line, so clicking a
+/// task never reaches it.
 struct TearHandle: View {
     let theme: Theme
     let complete: Bool
     let completeLabel: String
-    let onPeel: (CGFloat) -> Void
-    let onRelease: (Bool) -> Void
+    let onHover: (Bool) -> Void
     let onTear: () -> Void
     @Local private var hover = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            if complete {
-                Text(completeLabel)
-                    .font(.receipt(9, .semibold))
-            } else if hover {
-                Text("向下拖动撕掉 DRAG TO TEAR")
-                    .font(.receipt(9))
-                    .foregroundStyle(theme.faint)
+        Button(action: onTear) {
+            HStack(spacing: 4) {
+                if complete {
+                    Text(completeLabel)
+                        .font(.receipt(9, .semibold))
+                } else if hover {
+                    Text("点击沿虚线撕下 CLICK TO TEAR")
+                        .font(.receipt(9))
+                        .foregroundStyle(theme.faint)
+                }
+                Spacer()
+                Text("✂︎")
+                    .font(.system(size: complete || hover ? 13 : 11))
+                    .foregroundStyle(complete || hover ? theme.ink : theme.faint)
+                    .rotationEffect(.degrees(-90))
             }
-            Spacer()
-            Text("✂︎")
-                .font(.system(size: complete ? 13 : 11))
-                .foregroundStyle(complete ? theme.ink : theme.faint)
-                .rotationEffect(.degrees(-90))
+            // Tall enough to reach down over the perforation itself.
+            .frame(height: 24)
+            .contentShape(Rectangle())
         }
-        .frame(height: 18)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityLabel("撕下 TEAR")
         .onHover { h in
             hover = h
-            if h { NSCursor.openHand.push() } else { NSCursor.pop() }
+            onHover(h)
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
-        .gesture(
-            DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { v in
-                    let d = v.translation.height + abs(v.translation.width) * 0.5
-                    onPeel(min(1, max(0, d / 120)))
-                }
-                .onEnded { v in
-                    let d = v.translation.height + abs(v.translation.width) * 0.5
-                    let predicted = v.predictedEndTranslation.height
-                    onRelease(d > 60 || predicted > 180)
-                }
-        )
-        .simultaneousGesture(TapGesture().onEnded { if complete { onTear() } })
     }
 }
 
@@ -290,8 +299,7 @@ struct SectionStrip: View {
     let kraft: Bool
     let peel: CGFloat
     let fall: CGFloat
-    let onPeel: (CGFloat) -> Void
-    let onRelease: (Bool) -> Void
+    let onHover: (Bool) -> Void
     let onTear: () -> Void
 
     @Local private var adding = false
@@ -353,11 +361,10 @@ struct SectionStrip: View {
             }
 
             TearHandle(theme: theme, complete: complete,
-                       completeLabel: "本段完成 · 沿虚线撕下 TEAR",
-                       onPeel: onPeel, onRelease: onRelease, onTear: onTear)
+                       completeLabel: "本段完成 · 点击撕下 TEAR",
+                       onHover: onHover, onTear: onTear)
         }
         .padding(.horizontal, Layout.pad)
-        .padding(.bottom, 2)
         .modifier(TearableStrip(theme: theme, kraft: kraft,
                                 seed: UInt64(period.code.utf8.first!), peel: peel, fall: fall))
         .onChange(of: addFocused) { _, focused in

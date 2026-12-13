@@ -10,8 +10,7 @@ struct BriefStrip: View {
     let kraft: Bool
     let peel: CGFloat
     let fall: CGFloat
-    let onPeel: (CGFloat) -> Void
-    let onRelease: (Bool) -> Void
+    let onHover: (Bool) -> Void
     let onTear: () -> Void
 
     var body: some View {
@@ -26,7 +25,7 @@ struct BriefStrip: View {
             }
         }
         .padding(.horizontal, Layout.pad)
-        .padding(.bottom, 2)
+        .padding(.bottom, 0)
         .modifier(TearableStrip(theme: theme, kraft: kraft, seed: 50, peel: peel, fall: fall))
     }
 
@@ -55,7 +54,7 @@ struct BriefStrip: View {
         .padding(.top, 10)
 
         TearHandle(theme: theme, complete: false, completeLabel: "",
-                   onPeel: onPeel, onRelease: onRelease, onTear: onTear)
+                   onHover: onHover, onTear: onTear)
     }
 }
 

@@ -186,6 +186,9 @@ final class TodoStore: ObservableObject {
             settings = Settings()
         }
         rolloverIfNeeded()
+        // "做完一件，撕掉一段": a torn section counts as finished. Receipts torn
+        // before that rule existed may still hold unfinished tasks there.
+        for p in today.torn { markSectionDone(p) }
         save()
     }
 
@@ -232,6 +235,7 @@ final class TodoStore: ObservableObject {
         let (time, text) = TodoStore.parse(raw)
         guard !text.isEmpty else { return }
         today.items.append(TodoItem(period: period, time: time, text: text))
+        reopen(period)
         save()
     }
 
@@ -259,6 +263,7 @@ final class TodoStore: ObservableObject {
     func move(_ id: UUID, to period: Period) {
         guard let i = today.items.firstIndex(where: { $0.id == id }) else { return }
         today.items[i].period = period
+        if !today.items[i].done && !today.items[i].isReminder { reopen(period) }
         save()
     }
 
@@ -270,10 +275,30 @@ final class TodoStore: ObservableObject {
         }
     }
 
+    /// Counted (non-reminder) tasks still open in a section.
+    func unfinishedCount(_ p: Period) -> Int {
+        items(in: p).filter { !$0.isReminder && !$0.done }.count
+    }
+
+    /// Tearing a section finishes it: every task in it is marked done.
     func tear(_ p: Period) {
         guard !today.torn.contains(p) else { return }
+        markSectionDone(p)
         today.torn.append(p)
         save()
+    }
+
+    private func markSectionDone(_ p: Period) {
+        for i in today.items.indices where today.items[i].period == p && !today.items[i].isReminder {
+            today.items[i].done = true
+        }
+    }
+
+    /// A torn section means "finished", so new unfinished work landing in one
+    /// (a calendar merge, a + chip, a move) brings the section back instead of
+    /// hiding the task where it would count as "left" forever.
+    private func reopen(_ p: Period) {
+        today.torn.removeAll { $0 == p }
     }
 
     func restoreTorn() {
@@ -406,6 +431,7 @@ final class TodoStore: ObservableObject {
     private func insert(_ e: BriefEntry) {
         today.items.append(TodoItem(period: e.period, time: e.time, text: e.text,
                                     sourceId: e.sourceId, url: e.url, kind: e.kind))
+        if e.kind != "reminder" { reopen(e.period) }
         markAdded(e.sourceId)
     }
 
