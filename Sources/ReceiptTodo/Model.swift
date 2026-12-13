@@ -155,7 +155,7 @@ final class TodoStore: ObservableObject {
     let tearRequests = PassthroughSubject<StripID, Never>()
     /// Ask the app to unfold the newspaper page.
     let newspaperRequests = PassthroughSubject<Void, Never>()
-    /// The bot-written daily brief (read-only input, see BriefWatcher).
+    /// The externally written daily brief (read-only input, see BriefWatcher).
     @Published private(set) var brief: BriefState = .missing
 
     private var firstDay: String

@@ -8,6 +8,15 @@ A small macOS desktop to-do widget that looks like a shop receipt. Each part of 
 
 Native SwiftUI + AppKit, macOS 14+, Apple Silicon. There's no network access and no account. Data stays in one JSON file.
 
+## Install
+
+Download `ReceiptTodo.zip` from the [Releases](../../releases) page, unzip it and move **ReceiptTodo.app** to `/Applications`.
+
+- **Requirements:** a Mac with Apple Silicon (M1 or later) running macOS 14 Sonoma or newer.
+- **First launch:** the app is ad-hoc signed, not notarized, so macOS blocks it the first time. Right-click (or Control-click) the app and choose **Open**, then **Open** again. Or try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+- **Where your data lives:** `~/Library/Application Support/ReceiptTodo/` (`receipt.json`, plus an optional `brief.json`). Nothing leaves your Mac.
+- **Build from source instead:** install the Command Line Tools (`xcode-select --install`), clone this repo and run `./scripts/build-app.sh`. The app is written to `dist/ReceiptTodo.app`. See [Build](#build).
+
 ## Build
 
 You only need the Command Line Tools (`xcode-select --install`). Full Xcode isn't required.
@@ -38,17 +47,15 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Delete / move to another section | Right-click the task. |
 | **Tear a section off** | Click the ✂ line along the bottom perforation of the section. The whole row is the click target, and hovering lifts the strip slightly. Task lines and *+ 添加* never tear. A torn section counts as finished (做完一件，撕掉一段). If it still has unfinished tasks, the app asks once: **还有 N 项没完成，撕掉就算完成？** Choosing **撕掉算完成** marks them done and tears the section; **取消** leaves everything as it was. The menu bar's *Tear Completed Sections* tears every finished section in turn. |
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
-
-The footer counts every task except reminders and updates as soon as you check, uncheck, add, delete or tear, or when a brief merges. If a calendar merge (or a move or + chip) drops a new unfinished task into a section you already tore, that section comes back so the task isn't hidden. Receipts torn under the old rules, where tearing didn't finish the tasks, are fixed on launch: tasks in sections already torn today are marked done.
-
-![tear confirm](docs/screenshots/tear-confirm.png)
-
-| Before the fix | After |
-| --- | --- |
-| ![footer before](docs/screenshots/footer-before.png) | ![footer after](docs/screenshots/footer-after.png) |
 | Move the widget | Drag the store name at the top. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
+
+The footer counts every task except reminders. It updates as soon as you check, uncheck, add, delete or tear, or when a brief merges. If a calendar merge (or a move or + chip) drops a new unfinished task into a section you already tore, that section comes back so the task isn't hidden.
+
+| Tearing a section that isn't finished | Everything torn |
+| --- | --- |
+| ![tear confirm](docs/screenshots/tear-confirm.png) | ![footer after](docs/screenshots/footer-after.png) |
 
 ### New day and history
 
@@ -59,7 +66,7 @@ The footer counts every task except reminders and updates as soon as you check, 
 
 ## Daily brief 今日简报
 
-Any scheduled script or agent writes a daily brief as JSON. The app only *reads* that file. It makes no network calls and has no Gmail, Calendar or API access. The brief appears in two places:
+Any scheduled script or agent can write a daily brief as JSON. The app only *reads* that file. It makes no network calls and has no Gmail, Calendar or API access. The brief appears in two places:
 
 1. **On the receipt**, today's calendar is **merged into 上午 / 下午 / 晚上**: each item sits at its start time alongside your own to-dos, so nothing is listed twice. A slim slip between the header and the day sections then holds only:
    - a one-line **作业 DUE** list of upcoming assignments (not due today);
@@ -106,7 +113,7 @@ Any scheduled script or agent writes a daily brief as JSON. The app only *reads*
 {
   "version": 1,
   "date": "2026-12-14",                          // local date the brief is for
-  "generatedAt": "2026-12-14T08:00:00",    // ISO 8601
+  "generatedAt": "2026-12-14T08:00:00",          // ISO 8601, offset optional (local time)
   "schedule": [{"id": "cal:…", "start": "…", "end": "…", "title": "…", "location": "…", "kind": "class|event|deadline|reminder"}],
   "assignments": [{"id": "asg:…", "course": "…", "title": "…", "due": "…", "url": "https://…", "dueToday": true}],
   "jobs": {
@@ -167,3 +174,7 @@ Sources/ReceiptTodo/
   Icon.swift         app icon drawn in code
 scripts/build-app.sh builds dist/ReceiptTodo.app
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

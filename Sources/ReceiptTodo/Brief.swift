@@ -3,7 +3,7 @@ import AppKit
 
 // MARK: - brief.json (schema version 1)
 //
-// Written by an external bot; the app only reads it. Every field is optional,
+// Written by any external script or agent; the app only reads it. Every field is optional,
 // unknown fields are ignored, and a malformed array element is skipped rather
 // than invalidating the whole file.
 
@@ -305,7 +305,7 @@ extension Brief {
 // MARK: - Watcher
 
 /// Watches `brief.json` for changes: a vnode source on the containing folder
-/// (the bot writes a temp file and renames it in) plus a 60 s fallback poll.
+/// (the writer puts a temp file next to it and renames it in) plus a 60 s fallback poll.
 /// Reloads only when size / mtime / inode change, so idle cost is ~0.
 final class BriefWatcher {
     private let url: URL
