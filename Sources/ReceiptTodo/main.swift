@@ -126,10 +126,45 @@ final class WidgetController: NSObject, NSWindowDelegate {
         panel.setFrameTopLeftPoint(tl)
 
         applyLevel(store.settings.level)
+        startHoverPolling()
         store.$settings.map(\.level).removeDuplicates().dropFirst()
             .sink { [weak self] in self?.applyLevel($0) }.store(in: &bag)
         store.$isTearing.removeDuplicates().dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.resize() } }.store(in: &bag)
+    }
+
+    private var leaveWork: DispatchWorkItem?
+    private var hoverTimer: Timer?
+
+    /// SwiftUI's onHover and tracking areas stay silent for this non-activating
+    /// desktop panel while the app is in the background, so poll the pointer
+    /// (8×/s, a point-in-rect test) to drive the 融合 hover backing.
+    private func startHoverPolling() {
+        let t = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in self?.pollPointer() }
+        t.tolerance = 0.04
+        RunLoop.main.add(t, forMode: .common)
+        hoverTimer = t
+    }
+
+    private func pollPointer() {
+        guard panel.isVisible else { return }
+        let f = panel.frame
+        let h = max(0, contentHeight - Layout.margin * 2)
+        let receipt = CGRect(x: f.minX + Layout.margin, y: f.maxY - Layout.margin - h,
+                             width: Layout.receiptWidth, height: h)
+        let inside = receipt.contains(NSEvent.mouseLocation)
+        if inside {
+            leaveWork?.cancel(); leaveWork = nil
+            if !store.pointerOver { withAnimation(.easeOut(duration: 0.2)) { store.pointerOver = true } }
+        } else if store.pointerOver, leaveWork == nil {
+            // Linger a moment before going transparent again.
+            let w = DispatchWorkItem { [weak self] in
+                self?.leaveWork = nil
+                withAnimation(.easeInOut(duration: 0.5)) { self?.store.pointerOver = false }
+            }
+            leaveWork = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+        }
     }
 
     func applyLevel(_ level: WidgetLevel) {

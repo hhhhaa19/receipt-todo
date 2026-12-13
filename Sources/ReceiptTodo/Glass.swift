@@ -84,12 +84,22 @@ struct GlassBlur: NSViewRepresentable {
 /// Background of one receipt strip: the paper texture, or frosted glass in the
 /// same silhouette. `solid` swaps the blur for an opaque look-alike (used while a
 /// strip is torn off and falling, where a backdrop blur can't follow the 3D transform).
+/// True while the pointer is over the receipt (融合 shows a frosted backing then).
+private struct ReceiptHoverKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var receiptHover: Bool {
+        get { self[ReceiptHoverKey.self] }
+        set { self[ReceiptHoverKey.self] = newValue }
+    }
+}
+
 struct SheetFill<S: Shape>: View {
     let theme: Theme
     let kraft: Bool
     let seed: UInt64
     let shape: S
     var solid = false
+    @Environment(\.receiptHover) private var hover
 
     var body: some View {
         if let g = theme.glass, g.blend {
@@ -97,9 +107,15 @@ struct SheetFill<S: Shape>: View {
                 if solid {
                     theme.paper.opacity(0.85)   // falling strip
                 } else {
-                    // No blur: the wallpaper shows as-is. This near-invisible wash only
-                    // stops clicks on empty spots from falling through to the desktop.
+                    // At rest: no blur, the wallpaper shows as-is. This near-invisible wash
+                    // only stops clicks on empty spots from falling through to the desktop.
                     (g.dark ? Color.black : Color.white).opacity(0.012)
+                    // Pointer over the receipt: a frosted backing fades in for easy reading.
+                    ZStack {
+                        GlassBlur(material: .popover, dark: g.dark) { shape.path(in: $0) }
+                        (g.dark ? Color.black : Color.white).opacity(0.3)
+                    }
+                    .opacity(hover ? 1 : 0)
                 }
             }
             .clipShape(shape)
@@ -210,12 +226,15 @@ extension Theme {
 /// Soft opposite-tone glow behind text in the 融合 style (no-op otherwise).
 struct TextHalo: ViewModifier {
     let theme: Theme
+    @Environment(\.receiptHover) private var hover
     func body(content: Content) -> some View {
         if let g = theme.glass, g.blend {
+            // A tight glow keeps glyph edges crisp (a wide one made the text look soft).
+            // Fonts keep their normal weights. Over the frosted hover backing it fades.
+            let k = hover ? 0.35 : 1.0
             content
-                .shadow(color: g.halo.opacity(min(1, g.haloOpacity)), radius: 0.8)
-                .shadow(color: g.halo.opacity(g.haloOpacity * 0.7), radius: 2.5)
-                .fontWeight(.medium)
+                .shadow(color: g.halo.opacity(min(1, g.haloOpacity + 0.25) * k), radius: 0.5)
+                .shadow(color: g.halo.opacity(g.haloOpacity * 0.55 * k), radius: 1.4)
         } else {
             content
         }

@@ -54,6 +54,7 @@ struct ReceiptView: View {
         .foregroundStyle(theme.ink)
         .frame(width: Layout.receiptWidth)
         .modifier(SheetShadow(glass: theme.glass != nil, none: theme.glass?.blend == true))
+        .environment(\.receiptHover, store.pointerOver)
         .padding(Layout.margin)
         .onReceive(store.tearRequests) { animateTear($0) }
     }
@@ -244,11 +245,11 @@ struct HeaderStrip: View {
         VStack(spacing: 4) {
             VStack(spacing: 1) {
                 Text("小 步 商 店")
-                    .font(.system(size: 15, weight: .heavy, design: .serif))
+                    .font(.system(size: 16, weight: .heavy, design: .serif))
                     .tracking(3)
                 Text("✦ LITTLE STEPS STORE · TO-DO RECEIPT ✦")
-                    .font(.receipt(9, .semibold))
-                    .tracking(0.3)
+                    .font(.receipt(9.5, .semibold))
+                    .tracking(0.2)
                     .foregroundStyle(theme.faint)
             }
             .frame(maxWidth: .infinity)
@@ -260,7 +261,7 @@ struct HeaderStrip: View {
                 row("NO. \(no) · 收银 你自己", Self.dateF.string(from: date))
                 row("\(Self.enDay.string(from: date).uppercased()) \(Self.zhDay.string(from: date))", "DAY \(doy)")
             }
-            .font(.receipt(10.5))
+            .font(.receipt(11))
             .padding(.bottom, 2)
         }
         .padding(.horizontal, Layout.pad)

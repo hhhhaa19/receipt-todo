@@ -165,6 +165,8 @@ final class TodoStore: ObservableObject {
     @Published private(set) var brief: BriefState = .missing
     /// Palette of the current desktop wallpaper (set by WallpaperWatcher; not persisted).
     @Published var wallpaper: WallpaperPalette?
+    /// The pointer is over the widget window (tracked by WidgetController; not persisted).
+    @Published var pointerOver = false
     /// The palette the views should tint with, or nil for the built-in look.
     var activePalette: WallpaperPalette? { settings.followWallpaper ? wallpaper : nil }
 

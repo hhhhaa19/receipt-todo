@@ -49,7 +49,7 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
 | Move the widget | Drag the header (store name, receipt number and date), the totals and barcode at the bottom, or the 全部撕完 strip. These areas have no buttons, so any spot works. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
-| 样式 Style: 融合 / 纸张 | ⋯ menu or menu bar → 样式. **融合 Blend** (default) has no sheet at all: the receipt is printed straight onto the wallpaper, which shows through as-is. Edges, notches and tear lines are thin ink strokes, and the text stays readable on its own. **纸张 Paper** is the original opaque sheet. |
+| 样式 Style: 融合 / 纸张 | ⋯ menu or menu bar → 样式. **融合 Blend** (default) has no sheet at all: the receipt is printed straight onto the wallpaper, which shows through as-is. When the pointer is over it, a frosted backing fades in for easy reading, and fades out again shortly after the pointer leaves. Edges, notches and tear lines are thin ink strokes, and the text stays readable on its own. **纸张 Paper** is the original opaque sheet. |
 | 撕纸音效 Tear sound | ⋯ menu or menu bar. On by default. |
 | 跟随壁纸配色 Match wallpaper | On by default (⋯ menu or menu bar). See below. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
