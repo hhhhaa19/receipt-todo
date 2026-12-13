@@ -49,6 +49,49 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 - Yesterday's summary goes into menu bar → **历史小票 History**, which keeps 60 days of `done/total` and %.
 - *Start New Receipt* prints a fresh receipt right away.
 
+## Daily brief 今日简报
+
+Any scheduled script or agent can write a daily brief that the receipt shows as a **今日简报 DAILY BRIEF** slip between the header and the day sections. The app only *reads* this file. It makes no network calls and has no Gmail, Calendar or API access.
+
+| Brief (thermal) | Brief (kraft) | Full brief (all blocks) | Tearing the brief |
+|---|---|---|---|
+| ![](docs/screenshots/brief-thermal.png) | ![](docs/screenshots/brief-kraft.png) | ![](docs/screenshots/brief-thermal-full.png) | ![](docs/screenshots/brief-tearing.png) |
+
+**Path:** `~/Library/Application Support/ReceiptTodo/brief.json` (or `brief.json` inside `--data-dir`). Write it atomically: write a temp file in the same folder, then rename it over `brief.json`. The app watches the folder (a vnode event plus a 60 s fallback poll) and reloads only when the file actually changes.
+
+**Behaviour**
+- **Missing file:** a one-line `暂无简报 NO BRIEF YET`. **Invalid JSON:** `简报格式有误 BRIEF UNREADABLE`. The app never crashes on a bad file.
+- **Lenient parsing:** every field is optional and unknown fields are ignored. An array element that fails to parse is skipped without dropping the rest of the file.
+- **Sub-blocks:** 日程 SCHEDULE, 作业 DUE (due-today items first, with an inverted time badge), 求职 JOBS (a `投递 · 回复 · 新机会` count line plus the items), 邮件 MAIL (high priority first, marked `‼`, with the action), 要闻 NEWS (grouped 经济 / AI / AI INFRA, at most 3 each) and 备注 NOTES. A block is hidden when it's empty.
+- **Links:** clicking a line that has a `url` opens it (only http/https/mailto links are opened). A task added from a linked line shows `↗` to open it again.
+- **Adding to-dos:** `+` adds the line as a to-do. Items with a clock time go to 上午 before 12:00, 下午 before 18:00 and 晚上 otherwise; items without a time go to 下午. Each task records its source id, so the same line is never added twice and shows `✓` once added.
+- **Auto-add** (menu bar → *Auto-add Classes & Due Today*, on by default): on every reload, schedule items whose `kind` is `class` or `deadline`, and assignments with `dueToday: true`, are added automatically. This only happens when the brief's `date` is today. Every added source id is remembered for the day, so if you delete an auto-added task it is not added back that day.
+- **Header:** click the title row to collapse the slip to a one-line summary. `更新于 HH:MM` shows `generatedAt`. If the brief is for a different day, it is labelled in red.
+- **Height:** a long brief scrolls inside the slip (250 pt cap) so the widget stays on screen.
+- **Tearing:** drag the brief slip down to tear it off like a section. It comes back when a brief with a newer `generatedAt` arrives, or via *Restore Torn Sections*.
+
+**Schema (version 1)**, see [`docs/sample-brief.json`](docs/sample-brief.json) for a complete example:
+
+```jsonc
+{
+  "version": 1,
+  "date": "2026-12-14",                          // local date the brief is for
+  "generatedAt": "2026-12-14T08:00:00",    // ISO 8601
+  "schedule": [{"id": "cal:…", "start": "…", "end": "…", "title": "…", "location": "…", "kind": "class|event|deadline"}],
+  "assignments": [{"id": "asg:…", "course": "…", "title": "…", "due": "…", "url": "https://…", "dueToday": true}],
+  "jobs": {
+    "applied": [{"company": "…", "role": "…", "date": "2026-12-12", "url": "…"}],
+    "replies": [{"company": "…", "summary": "…", "action": "Reply by Fri", "url": "…"}],
+    "leads":   [{"company": "…", "role": "…", "url": "…"}]
+  },
+  "emails": [{"id": "mail:…", "from": "…", "subject": "…", "summary": "…", "action": "…", "priority": "high|normal", "url": "…"}],
+  "news": [{"area": "economy|ai|ai_infra", "headline": "…", "summary": "one line", "url": "…"}],
+  "notes": ["free-text one-liners"]
+}
+```
+
+Times are displayed in the Mac's local time zone. Items without an `id` get a stable id from their content: `cal:title@start`, `asg:course:title`, `job:kind:company:role`, `news:headline`.
+
 ## Launch at login
 
 Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put the app in `/Applications` first, because macOS registers the app at its current path. If macOS refuses (rare with ad-hoc-signed apps), add it by hand: System Settings → General → Login Items → **+** → ReceiptTodo.
@@ -71,6 +114,7 @@ Menu bar → **开机启动 Launch at Login** (this uses `SMAppService`). Put th
 B=dist/ReceiptTodo.app/Contents/MacOS/ReceiptTodo
 $B --data-dir /tmp/rt-demo --demo --theme kraft --level floating --position 200,80 \
    --print-window-id --demo-tear morning --demo-tear-after 2 --slow-tear 3
+# --demo-tear also accepts `brief`; --brief-full lifts the brief's scroll cap (for screenshots)
 screencapture -o -l <WINDOW_ID> shot.png
 $B --write-sound tear.wav        # export the synthesized tear sound
 ```
@@ -82,7 +126,9 @@ The screenshots in `docs/screenshots/` were taken this way.
 ```
 Sources/ReceiptTodo/
   main.swift         app entry, menu bar item, widget window, CLI flags
-  Model.swift        tasks, day rollover, history, JSON persistence
+  Model.swift        tasks, day rollover, history, brief auto-add, JSON persistence
+  Brief.swift        brief.json model (lenient decoding), time helpers, file watcher
+  BriefView.swift    the 今日简报 slip
   ReceiptView.swift  receipt UI, rows, tear gesture + animation
   Paper.swift        paper shapes (zigzag / notches / ragged), textures, barcode, @Local
   TearSound.swift    procedural paper-tear sound

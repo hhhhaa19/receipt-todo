@@ -17,9 +17,8 @@ enum TearTiming {
 
 struct ReceiptView: View {
     @ObservedObject var store: TodoStore
-    @Local private var peel: [Period: CGFloat] = [:]
-    @Local private var fall: [Period: CGFloat] = [:]
-    @Local private var now = Date()
+    @Local private var peel: [StripID: CGFloat] = [:]
+    @Local private var fall: [StripID: CGFloat] = [:]
 
     private var theme: Theme { Theme.of(store.settings.theme) }
     private var kraft: Bool { store.settings.theme == .kraft }
@@ -27,18 +26,25 @@ struct ReceiptView: View {
     var body: some View {
         VStack(spacing: 0) {
             HeaderStrip(store: store, theme: theme, kraft: kraft)
+            if store.showsBrief {
+                BriefStrip(store: store, theme: theme, kraft: kraft,
+                           peel: peel[.brief] ?? 0, fall: fall[.brief] ?? 0,
+                           onPeel: { v in onPeel(.brief, v) },
+                           onRelease: { onRelease(.brief, $0) },
+                           onTear: { animateTear(.brief) })
+                    .zIndex(lifted(.brief) ? 10 : 0)
+                    .transition(.opacity)
+            }
             ForEach(store.visiblePeriods) { p in
+                let id = StripID.period(p)
                 SectionStrip(
                     store: store, period: p, theme: theme, kraft: kraft,
-                    peel: peel[p] ?? 0, fall: fall[p] ?? 0,
-                    onPeel: { v in if fall[p] == nil { peel[p] = v } },
-                    onRelease: { tear in
-                        if tear { animateTear(p) }
-                        else { withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { peel[p] = 0 } }
-                    },
-                    onTear: { animateTear(p) }
+                    peel: peel[id] ?? 0, fall: fall[id] ?? 0,
+                    onPeel: { v in onPeel(id, v) },
+                    onRelease: { onRelease(id, $0) },
+                    onTear: { animateTear(id) }
                 )
-                .zIndex((fall[p] ?? 0) > 0 || (peel[p] ?? 0) > 0 ? 10 : 0)
+                .zIndex(lifted(id) ? 10 : 0)
                 .transition(.opacity)
             }
             if store.visiblePeriods.isEmpty {
@@ -55,24 +61,35 @@ struct ReceiptView: View {
         .onReceive(store.tearRequests) { animateTear($0) }
     }
 
-    private func animateTear(_ p: Period) {
-        guard fall[p] == nil, !store.isTorn(p) else { return }
+    private func lifted(_ id: StripID) -> Bool { (fall[id] ?? 0) > 0 || (peel[id] ?? 0) > 0 }
+
+    private func onPeel(_ id: StripID, _ v: CGFloat) {
+        if fall[id] == nil { peel[id] = v }
+    }
+
+    private func onRelease(_ id: StripID, _ tear: Bool) {
+        if tear { animateTear(id) }
+        else { withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { peel[id] = 0 } }
+    }
+
+    private func animateTear(_ id: StripID) {
+        guard fall[id] == nil, !store.isTorn(id) else { return }
         store.isTearing = true
         if store.settings.sound { TearSound.play() }
-        if peel[p] == nil { peel[p] = 0 }
-        fall[p] = 0
+        if peel[id] == nil { peel[id] = 0 }
+        fall[id] = 0
         // Let the window grow for the falling strip before it starts moving.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
             withAnimation(.easeIn(duration: TearTiming.fall)) {
-                peel[p] = 1
-                fall[p] = 1
+                peel[id] = 1
+                fall[id] = 1
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + TearTiming.fall + 0.05) {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                store.tear(p)
-                peel[p] = nil
-                fall[p] = nil
+                store.tear(id)
+                peel[id] = nil
+                fall[id] = nil
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
                 if fall.isEmpty { store.isTearing = false }
@@ -107,6 +124,88 @@ struct TearEffect: ViewModifier, Animatable {
             .shadow(color: .black.opacity(peel + fall > 0 ? 0.25 : 0),
                     radius: 4 + 10 * fall, x: 0, y: 3 + 10 * fall)
             .opacity(Double(opacity))
+    }
+}
+
+// MARK: - Tearable strip pieces
+
+/// Paper background, perforation and peel/fall transform shared by every
+/// strip that can be torn off (day sections and the daily brief).
+struct TearableStrip: ViewModifier {
+    let theme: Theme
+    let kraft: Bool
+    let seed: UInt64
+    let peel: CGFloat
+    let fall: CGFloat
+
+    func body(content: Content) -> some View {
+        let detached = fall > 0
+        content
+            .background(
+                ZStack {
+                    PaperFill(theme: theme, kraft: kraft, seed: 100 + seed)
+                    // curl shading while peeling / falling
+                    LinearGradient(colors: [.clear, .black.opacity(Double(0.10 * peel + 0.12 * fall))],
+                                   startPoint: .center, endPoint: .bottom)
+                }
+                .clipShape(PaperShape(top: detached ? .ragged : .straight,
+                                      bottom: detached ? .ragged : .straight,
+                                      notchTop: !detached, notchBottom: !detached,
+                                      seed: 7 + seed))
+            )
+            .overlay(alignment: .bottom) {
+                if !detached { Perforation(color: theme.faint).padding(.horizontal, 7) }
+            }
+            .modifier(TearEffect(peel: peel, fall: fall))
+    }
+}
+
+/// The row just above a perforation: drag it down (or click it once the strip
+/// is "complete") to tear the strip off.
+struct TearHandle: View {
+    let theme: Theme
+    let complete: Bool
+    let completeLabel: String
+    let onPeel: (CGFloat) -> Void
+    let onRelease: (Bool) -> Void
+    let onTear: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if complete {
+                Text(completeLabel)
+                    .font(.receipt(9, .semibold))
+            } else if hover {
+                Text("向下拖动撕掉 DRAG TO TEAR")
+                    .font(.receipt(9))
+                    .foregroundStyle(theme.faint)
+            }
+            Spacer()
+            Text("✂︎")
+                .font(.system(size: complete ? 13 : 11))
+                .foregroundStyle(complete ? theme.ink : theme.faint)
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(height: 18)
+        .contentShape(Rectangle())
+        .onHover { h in
+            hover = h
+            if h { NSCursor.openHand.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { v in
+                    let d = v.translation.height + abs(v.translation.width) * 0.5
+                    onPeel(min(1, max(0, d / 120)))
+                }
+                .onEnded { v in
+                    let d = v.translation.height + abs(v.translation.width) * 0.5
+                    let predicted = v.predictedEndTranslation.height
+                    onRelease(d > 60 || predicted > 180)
+                }
+        )
+        .simultaneousGesture(TapGesture().onEnded { if complete { onTear() } })
     }
 }
 
@@ -197,13 +296,11 @@ struct SectionStrip: View {
 
     @Local private var adding = false
     @Local private var draft = ""
-    @Local private var hoverHandle = false
     @FocusState private var addFocused: Bool
 
     var body: some View {
         let items = store.items(in: period)
         let complete = store.isComplete(period)
-        let detached = fall > 0
         VStack(alignment: .leading, spacing: 5) {
             // Section title
             HStack(spacing: 6) {
@@ -254,26 +351,14 @@ struct SectionStrip: View {
                     }
             }
 
-            tearHandle(complete: complete)
+            TearHandle(theme: theme, complete: complete,
+                       completeLabel: "本段完成 · 沿虚线撕下 TEAR",
+                       onPeel: onPeel, onRelease: onRelease, onTear: onTear)
         }
         .padding(.horizontal, Layout.pad)
         .padding(.bottom, 2)
-        .background(
-            ZStack {
-                PaperFill(theme: theme, kraft: kraft, seed: 100 + UInt64(period.code.utf8.first!))
-                // curl shading while peeling / falling
-                LinearGradient(colors: [.clear, .black.opacity(Double(0.10 * peel + 0.12 * fall))],
-                               startPoint: .center, endPoint: .bottom)
-            }
-            .clipShape(PaperShape(top: detached ? .ragged : .straight,
-                                  bottom: detached ? .ragged : .straight,
-                                  notchTop: !detached, notchBottom: !detached,
-                                  seed: 7 + UInt64(period.code.utf8.first!)))
-        )
-        .overlay(alignment: .bottom) {
-            if !detached { Perforation(color: theme.faint).padding(.horizontal, 7) }
-        }
-        .modifier(TearEffect(peel: peel, fall: fall))
+        .modifier(TearableStrip(theme: theme, kraft: kraft,
+                                seed: UInt64(period.code.utf8.first!), peel: peel, fall: fall))
         .onChange(of: addFocused) { _, focused in
             if !focused && draft.isEmpty { adding = false }
         }
@@ -290,45 +375,6 @@ struct SectionStrip: View {
         }
     }
 
-    /// The strip just above the perforation: drag it down (or click ✂ when the
-    /// section is complete) to tear the section off.
-    @ViewBuilder
-    private func tearHandle(complete: Bool) -> some View {
-        HStack(spacing: 4) {
-            if complete {
-                Text("本段完成 · 沿虚线撕下 TEAR")
-                    .font(.receipt(9, .semibold))
-            } else if hoverHandle {
-                Text("向下拖动撕掉 DRAG TO TEAR")
-                    .font(.receipt(9))
-                    .foregroundStyle(theme.faint)
-            }
-            Spacer()
-            Text("✂︎")
-                .font(.system(size: complete ? 13 : 11))
-                .foregroundStyle(complete ? theme.ink : theme.faint)
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(height: 18)
-        .contentShape(Rectangle())
-        .onHover { h in
-            hoverHandle = h
-            if h { NSCursor.openHand.push() } else { NSCursor.pop() }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { v in
-                    let d = v.translation.height + abs(v.translation.width) * 0.5
-                    onPeel(min(1, max(0, d / 120)))
-                }
-                .onEnded { v in
-                    let d = v.translation.height + abs(v.translation.width) * 0.5
-                    let predicted = v.predictedEndTranslation.height
-                    onRelease(d > 60 || predicted > 180)
-                }
-        )
-        .simultaneousGesture(TapGesture().onEnded { if complete { onTear() } })
-    }
 }
 
 // MARK: - Row
@@ -368,6 +414,14 @@ struct TodoRow: View {
                     .onTapGesture(count: 2) { beginEdit() }
             }
             Spacer(minLength: 4)
+            if let url = item.url {
+                Text("↗")
+                    .font(.receipt(10))
+                    .foregroundStyle(theme.faint)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openBriefURL(url) }
+                    .help(url)
+            }
             Text(item.done ? "OK" : (item.carried ? "↻" : "··"))
                 .font(.receipt(10, item.done ? .bold : .regular))
                 .foregroundStyle(item.done ? theme.ink : theme.faint)

@@ -40,6 +40,8 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var text: String
     var done = false
     var carried = false        // carried over from a previous day
+    var sourceId: String? = nil // brief item this task came from ("cal:…", "asg:…")
+    var url: String? = nil      // link from the brief item, opened with ↗
 }
 
 struct DayReceipt: Codable, Equatable {
@@ -47,6 +49,17 @@ struct DayReceipt: Codable, Equatable {
     var number: Int            // receipt number (day count since first use)
     var items: [TodoItem]
     var torn: [Period]
+    /// Brief source ids already added today (manually or automatically).
+    /// Auto-add never re-adds these, even if the task was deleted.
+    var addedSources: [String]? = nil
+    /// Identity (generatedAt) of the brief that was torn off today.
+    var briefTorn: String? = nil
+}
+
+/// Something on the receipt that can be torn off.
+enum StripID: Hashable {
+    case brief
+    case period(Period)
 }
 
 struct DaySummary: Codable, Identifiable, Equatable {
@@ -79,6 +92,23 @@ struct Settings: Codable, Equatable {
     var carryOver = true
     var sound = true
     var visible = true
+    var autoAddBrief = true
+    var briefCollapsed = false
+
+    init() {}
+
+    // Lenient decoding so settings files from older versions keep working.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Settings()
+        theme = (try? c.decodeIfPresent(PaperTheme.self, forKey: .theme)) ?? d.theme
+        level = (try? c.decodeIfPresent(WidgetLevel.self, forKey: .level)) ?? d.level
+        carryOver = (try? c.decodeIfPresent(Bool.self, forKey: .carryOver)) ?? d.carryOver
+        sound = (try? c.decodeIfPresent(Bool.self, forKey: .sound)) ?? d.sound
+        visible = (try? c.decodeIfPresent(Bool.self, forKey: .visible)) ?? d.visible
+        autoAddBrief = (try? c.decodeIfPresent(Bool.self, forKey: .autoAddBrief)) ?? d.autoAddBrief
+        briefCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .briefCollapsed)) ?? d.briefCollapsed
+    }
 }
 
 struct Persisted: Codable {
@@ -118,7 +148,9 @@ final class TodoStore: ObservableObject {
     /// True while a tear animation is in flight (window keeps extra room for the falling strip).
     @Published var isTearing = false
     /// Ask the view to play the tear animation for a section (menu commands, demo mode).
-    let tearRequests = PassthroughSubject<Period, Never>()
+    let tearRequests = PassthroughSubject<StripID, Never>()
+    /// The bot-written daily brief (read-only input, see BriefWatcher).
+    @Published private(set) var brief: BriefState = .missing
 
     private var firstDay: String
     private let fileURL: URL?
@@ -170,6 +202,12 @@ final class TodoStore: ObservableObject {
     }
 
     func isTorn(_ p: Period) -> Bool { today.torn.contains(p) }
+    func isTorn(_ s: StripID) -> Bool {
+        switch s {
+        case .period(let p): return isTorn(p)
+        case .brief: return briefIsTorn
+        }
+    }
     var visiblePeriods: [Period] { Period.allCases.filter { !isTorn($0) } }
     var totalCount: Int { today.items.count }
     var doneCount: Int { today.items.filter(\.done).count }
@@ -216,6 +254,14 @@ final class TodoStore: ObservableObject {
         save()
     }
 
+    func tear(_ s: StripID) {
+        switch s {
+        case .period(let p): tear(p)
+        case .brief:
+            if case .loaded(let b) = brief { today.briefTorn = b.identity; save() }
+        }
+    }
+
     func tear(_ p: Period) {
         guard !today.torn.contains(p) else { return }
         today.torn.append(p)
@@ -224,14 +270,17 @@ final class TodoStore: ObservableObject {
 
     func restoreTorn() {
         today.torn = []
+        today.briefTorn = nil
         save()
     }
 
     /// Archive today and print a brand-new receipt right now.
     func startNewReceipt() {
         archive(today)
-        today = DayReceipt(date: Day.key(), number: today.number + 1,
-                           items: carried(from: today), torn: [])
+        let items = carried(from: today)
+        today = DayReceipt(date: Day.key(), number: today.number + 1, items: items, torn: [],
+                           addedSources: items.compactMap(\.sourceId))
+        applyBriefAutoAdd()
         save()
     }
 
@@ -240,7 +289,10 @@ final class TodoStore: ObservableObject {
         guard today.date != key else { return }
         archive(today)
         let number = max(today.number + 1, Day.daysBetween(firstDay, key) + 1)
-        today = DayReceipt(date: key, number: number, items: carried(from: today), torn: [])
+        let items = carried(from: today)
+        today = DayReceipt(date: key, number: number, items: items, torn: [],
+                           addedSources: items.compactMap(\.sourceId))
+        applyBriefAutoAdd()
         save()
     }
 
@@ -264,6 +316,53 @@ final class TodoStore: ObservableObject {
     func load(demo items: [TodoItem], torn: [Period] = [], number: Int = 1) {
         today = DayReceipt(date: Day.key(), number: number, items: items, torn: torn)
         save()
+    }
+
+    // MARK: Daily brief
+
+    private var briefIsTorn: Bool {
+        guard case .loaded(let b) = brief, let t = today.briefTorn else { return false }
+        return t == b.identity     // a newer brief brings the slip back
+    }
+
+    /// Whether the brief slip is on the receipt (a placeholder line is shown when there's no brief).
+    var showsBrief: Bool { !briefIsTorn }
+
+    func setBrief(_ state: BriefState) {
+        guard state != brief else { return }
+        brief = state
+        applyBriefAutoAdd()
+    }
+
+    func hasTask(from sourceId: String) -> Bool {
+        today.items.contains { $0.sourceId == sourceId }
+    }
+
+    /// "+" on a brief line. Manual adds only check the current list, so a
+    /// deleted item can be added back on purpose.
+    func add(_ entry: BriefEntry) {
+        guard !hasTask(from: entry.sourceId) else { return }
+        insert(entry)
+        save()
+    }
+
+    func applyBriefAutoAdd() {
+        guard settings.autoAddBrief, case .loaded(let b) = brief, b.date == nil || b.date == today.date else { return }
+        let done = Set(today.addedSources ?? [])
+        var changed = false
+        for e in b.autoAddEntries where !done.contains(e.sourceId) && !hasTask(from: e.sourceId) {
+            insert(e)
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    private func insert(_ e: BriefEntry) {
+        today.items.append(TodoItem(period: e.period, time: e.time, text: e.text,
+                                    sourceId: e.sourceId, url: e.url))
+        var s = today.addedSources ?? []
+        if !s.contains(e.sourceId) { s.append(e.sourceId) }
+        today.addedSources = s
     }
 
     // MARK: Parsing

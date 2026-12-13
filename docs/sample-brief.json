@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "date": "2026-12-14",
+  "generatedAt": "2026-12-14T08:00:00",
+  "schedule": [
+    {"id": "rem:vitamins-1214", "start": "2026-12-14T08:30:00", "title": "💊 维生素 Vitamins", "kind": "reminder"},
+    {"id": "rem:water-1214", "start": "2026-12-14T15:00:00", "title": "💧 喝水 Drink water", "kind": "reminder"},
+    {"id": "cal:course101-1214", "start": "2026-12-14T10:00:00", "end": "2026-12-14T11:20:00", "title": "Course 101 Lecture", "location": "Room 201", "kind": "class"},
+    {"id": "cal:mentor-1214", "start": "2026-12-14T14:30:00", "end": "2026-12-14T15:00:00", "title": "Mentor 1:1", "location": "Room 305", "kind": "event"},
+    {"id": "cal:gym_20261214", "start": "2026-12-14T17:30:00", "end": "2026-12-14T18:30:00", "title": "Gym 健身", "location": "", "kind": "event"},
+    {"id": "cal:gym_20261215", "start": "2026-12-15T17:30:00", "end": "2026-12-15T18:30:00", "title": "Gym 健身", "location": "", "kind": "event"},
+    {"id": "cal:reading_20261214", "start": "2026-12-14T21:00:00", "end": "2026-12-14T22:00:00", "title": "Reading club 读书会", "kind": "event"},
+    {"id": "cal:reading_20261215", "start": "2026-12-15T21:00:00", "end": "2026-12-15T22:00:00", "title": "Reading club 读书会", "kind": "event"},
+    {"id": "cal:dl-proposal", "start": "2026-12-14T17:00:00", "end": "2026-12-14T17:00:00", "title": "Project proposal", "kind": "deadline"}
+  ],
+  "assignments": [
+    {"id": "asg:101-hw3", "course": "Course 101", "title": "Homework 3", "due": "2026-12-14T23:59:00", "url": "https://lms.example.edu/courses/101/assignments/3", "dueToday": true},
+    {"id": "asg:202-lab5", "course": "Course 202", "title": "Lab 5 writeup", "due": "2026-12-16T23:59:00", "url": "https://lms.example.edu/courses/202/assignments/5", "dueToday": false}
+  ],
+  "jobs": {
+    "applied": [
+      {"company": "Acme Robotics", "role": "Software Intern", "date": "2026-12-12", "url": "https://careers.example.com/acme/123"},
+      {"company": "Example Corp", "role": "Data Analyst Intern", "date": "2026-12-13", "url": "https://careers.example.com/example-corp/456"}
+    ],
+    "replies": [
+      {"company": "Globex", "summary": "Recruiter asked for a short intro call", "action": "Reply by Fri", "url": "https://mail.example.com/thread/1"}
+    ],
+    "leads": [
+      {"company": "Initech", "role": "Backend Engineer Intern", "url": "https://careers.example.com/initech/789"},
+      {"company": "Umbrella Labs", "role": "Research Assistant", "url": "https://careers.example.com/umbrella/42"},
+      {"company": "Stark Studio", "role": "Product Design Intern", "url": "https://careers.example.com/stark/7"}
+    ]
+  },
+  "emails": [
+    {"id": "mail:library-1", "from": "Library", "subject": "Holiday hours", "summary": "Main library closes at 6pm Dec 20-Jan 2", "priority": "normal", "url": "https://mail.example.com/message/aaa"},
+    {"id": "mail:landlord-1", "from": "Landlord", "subject": "Heating inspection", "summary": "Technician visits Thursday morning", "action": "Confirm a time by 12/18", "priority": "high", "url": "https://mail.example.com/message/bbb"},
+    {"id": "mail:club-1", "from": "Reading club", "subject": "Next book", "summary": "Vote closes Sunday, three titles shortlisted", "priority": "normal", "url": "https://mail.example.com/message/ccc"}
+  ],
+  "news": [
+    {"area": "economy", "headline": "Central bank holds rates steady", "summary": "Signals two cuts possible next year", "url": "https://news.example.com/rates"},
+    {"area": "economy", "headline": "Holiday retail sales beat forecast", "summary": "Online spending up 9% y/y", "url": "https://news.example.com/retail"},
+    {"area": "ai", "headline": "New open-weights model tops coding benchmark", "summary": "Released under a permissive license", "url": "https://news.example.com/model"},
+    {"area": "ai_infra", "headline": "Next-gen GPU racks ship to cloud providers", "summary": "Liquid cooling now standard in new halls", "url": "https://news.example.com/gpu"},
+    {"area": "ai_infra", "headline": "Inference serving framework adds disaggregated prefill", "summary": "Claims 2x throughput on long prompts", "url": "https://news.example.com/serving"}
+  ],
+  "notes": [
+    "Bring laptop charger",
+    "Rent due on the 15th"
+  ]
+}

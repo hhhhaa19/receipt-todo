@@ -11,12 +11,13 @@ struct Options {
     var theme: PaperTheme?
     var level: WidgetLevel?
     var printWindowID = false
-    var demoTear: Period?
+    var demoTear: String?
     var demoTearAfter: Double = 1.5
     var slowTear: Double?
     var topLeft: CGPoint?
     var writeSound: String?
     var writeIcon: String?
+    var briefFull = false
 
     static func parse(_ args: [String]) -> Options {
         var o = Options()
@@ -29,7 +30,7 @@ struct Options {
             case "--theme": o.theme = next().flatMap(PaperTheme.init(rawValue:))
             case "--level": o.level = next().flatMap(WidgetLevel.init(rawValue:))
             case "--print-window-id": o.printWindowID = true
-            case "--demo-tear": o.demoTear = next().flatMap(Period.init(rawValue:))
+            case "--demo-tear": o.demoTear = next()
             case "--demo-tear-after": o.demoTearAfter = next().flatMap(Double.init) ?? 1.5
             case "--slow-tear": o.slowTear = next().flatMap(Double.init)
             case "--position":
@@ -39,6 +40,7 @@ struct Options {
                 }
             case "--write-sound": o.writeSound = next()
             case "--write-icon": o.writeIcon = next()
+            case "--brief-full": o.briefFull = true
             default: break
             }
             i += 1
@@ -191,16 +193,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let options: Options
     var store: TodoStore!
     var widget: WidgetController!
+    var briefWatcher: BriefWatcher!
     var statusItem: NSStatusItem!
 
     init(options: Options) { self.options = options }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let s = options.slowTear { TearTiming.fall = s }
+        if options.briefFull { Layout.briefMaxHeight = 5000 }
         store = TodoStore(directory: options.dataDir ?? Options.defaultDataDir())
         if options.demo { store.load(demo: demoItems, number: 42) }
         if let t = options.theme { store.settings.theme = t }
         if let l = options.level { store.settings.level = l }
+
+        let dataDir = options.dataDir ?? Options.defaultDataDir()
+        briefWatcher = BriefWatcher(url: dataDir.appendingPathComponent("brief.json"), store: store)
+        briefWatcher.start()
 
         widget = WidgetController(store: store, topLeft: options.topLeft)
         if store.settings.visible || options.demo { widget.panel.orderFrontRegardless() }
@@ -230,9 +238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("WINDOW_ID=\(widget.panel.windowNumber)")
             fflush(stdout)
         }
-        if let p = options.demoTear {
+        if let name = options.demoTear {
+            let strip: StripID? = name == "brief" ? .brief : Period(rawValue: name).map { .period($0) }
             DispatchQueue.main.asyncAfter(deadline: .now() + options.demoTearAfter) { [weak self] in
-                self?.store.tearRequests.send(p)
+                if let strip { self?.store.tearRequests.send(strip) }
             }
         }
     }
@@ -269,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tearAll.isEnabled = !completed.isEmpty
         menu.addItem(tearAll)
         let restore = item("恢复撕掉的段 Restore Torn Sections", #selector(restoreTorn))
-        restore.isEnabled = !store.today.torn.isEmpty
+        restore.isEnabled = !store.today.torn.isEmpty || store.today.briefTorn != nil
         menu.addItem(restore)
         menu.addItem(item("打印新小票 Start New Receipt", #selector(newReceipt)))
 
@@ -296,6 +305,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let carry = item("未完成的带到明天 Carry Over Unfinished", #selector(toggleCarry))
         carry.state = s.carryOver ? .on : .off
         menu.addItem(carry)
+        let auto = item("简报自动加入待办 Auto-add Classes & Due Today", #selector(toggleAutoAdd))
+        auto.state = s.autoAddBrief ? .on : .off
+        menu.addItem(auto)
         let sound = item("撕纸声音 Tear Sound", #selector(toggleSound))
         sound.state = s.sound ? .on : .off
         menu.addItem(sound)
@@ -332,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let completed = Period.allCases.filter { store.isComplete($0) && !store.isTorn($0) }
         for (n, p) in completed.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * 0.35) { [weak self] in
-                self?.store.tearRequests.send(p)
+                self?.store.tearRequests.send(.period(p))
             }
         }
     }
@@ -340,6 +352,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func newReceipt() { store.startNewReceipt() }
     @objc func toggleCarry() { store.settings.carryOver.toggle() }
     @objc func toggleSound() { store.settings.sound.toggle() }
+    @objc func toggleAutoAdd() {
+        store.settings.autoAddBrief.toggle()
+        store.applyBriefAutoAdd()
+    }
     @objc func toggleLogin() {
         let svc = SMAppService.mainApp
         do {
