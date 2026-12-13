@@ -231,11 +231,10 @@ struct TextHalo: ViewModifier {
         if let g = theme.glass, g.blend {
             // A tight glow keeps glyph edges crisp (a wide one made the text look soft).
             // Fonts keep their normal weights. Over the frosted hover backing it fades.
-            let k = hover ? 0.35 : 1.0
+            // Just a hairline lift off the wallpaper — no soft glow.
+            let k = hover ? 0.5 : 1.0
             content
-                .shadow(color: g.halo.opacity(0.95 * k), radius: 0.3)
-                .shadow(color: g.halo.opacity(0.8 * k), radius: 0.6)
-                .shadow(color: g.halo.opacity(g.haloOpacity * 0.5 * k), radius: 1.6)
+                .shadow(color: g.halo.opacity(0.45 * k), radius: 0.3)
         } else {
             content
         }
