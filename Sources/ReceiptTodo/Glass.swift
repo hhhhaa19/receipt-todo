@@ -3,15 +3,14 @@ import AppKit
 
 // MARK: - Style
 
-/// Opaque paper sheet, or frosted glass that lets the wallpaper show through.
+/// Opaque paper sheet, or 融合: the receipt printed straight onto the wallpaper.
+/// (Settings saved with the removed "glass" / "vibrant" styles decode as the default.)
 enum WidgetStyle: String, Codable, CaseIterable {
-    case paper, glass, blend, vibrant
+    case paper, blend
     var label: String {
         switch self {
         case .paper: return "纸张 Paper"
-        case .glass: return "玻璃 Glass"
         case .blend: return "融合 Blend"
-        case .vibrant: return "融合·系统 Vibrant (测试)"
         }
     }
 }
@@ -27,8 +26,6 @@ struct GlassLook: Equatable {
     var blend = false
     var halo: Color = .clear
     var haloOpacity: Double = 0
-    /// 融合·系统: the whole widget is drawn with AppKit vibrancy (see VibrantContainer).
-    var vibrant = false
 }
 
 // MARK: - Behind-window blur masked to a shape
@@ -95,18 +92,14 @@ struct SheetFill<S: Shape>: View {
     var solid = false
 
     var body: some View {
-        if let g = theme.glass, g.vibrant {
-            // No sheet: the system blends the strokes and text with the live backdrop.
-            ZStack {
-                if solid { theme.paper.opacity(0.85).clipShape(shape) }
-                shape.stroke(Color.primary.opacity(0.35), lineWidth: 0.6)
-            }
-        } else if let g = theme.glass, g.blend {
+        if let g = theme.glass, g.blend {
             ZStack {
                 if solid {
-                    theme.paper.opacity(0.85)   // falling strip: no backdrop blur possible
+                    theme.paper.opacity(0.85)   // falling strip
                 } else {
-                    GlassBlur(material: .underWindowBackground, dark: g.dark, shape: { shape.path(in: $0) }, alpha: 0.45)
+                    // No blur: the wallpaper shows as-is. This near-invisible wash only
+                    // stops clicks on empty spots from falling through to the desktop.
+                    (g.dark ? Color.black : Color.white).opacity(0.012)
                 }
             }
             .clipShape(shape)
@@ -214,71 +207,6 @@ extension Theme {
     }
 }
 
-extension Theme {
-    /// 融合·系统: ink is the semantic label colour, which AppKit vibrancy blends
-    /// with what is behind the window (plus-darker on light, plus-lighter on dark).
-    /// Only the light/dark choice comes from the wallpaper; the stamp keeps the
-    /// accent hue, adjusted to 4.5:1 against the region's worst colour.
-    static func vibrant(_ p: WallpaperPalette?) -> Theme {
-        let b = Theme.blend(p), g0 = b.glass!
-        let mean = p?.mean ?? RGB(0.7, 0.7, 0.7)
-        let worst = g0.dark ? (p?.light ?? mean) : (p?.dark ?? mean)
-        let a = (p?.accent ?? RGB(0.78, 0.25, 0.22)).hsv
-        var v = g0.dark ? 0.85 : 0.5, sat = min(max(a.s, 0.55), 0.85)
-        var stamp = RGB(h: a.h, s: sat, v: v)
-        while stamp.contrast(worst) < 4.5, v > 0.05, sat > 0.1 {
-            if g0.dark { if v < 1 { v = min(1, v + 0.03) } else { sat -= 0.05 } } else { v -= 0.03 }
-            stamp = RGB(h: a.h, s: sat, v: v)
-        }
-        var g = g0
-        g.blend = false
-        g.vibrant = true
-        return Theme(paper: b.paper, paperShade: b.paper, ink: .primary, faint: .secondary,
-                     stamp: stamp.color, speck: .clear, glass: g)
-    }
-}
-
-/// Root of the widget window in the 融合·系统 style: a behind-window effect view
-/// whose own blur is masked away, hosting the SwiftUI receipt with vibrancy on,
-/// so text and strokes are blended by the window server against the live wallpaper.
-final class VibrantContainer: NSVisualEffectView {
-    init(content: NSView) {
-        super.init(frame: content.frame)
-        blendingMode = .behindWindow
-        state = .active
-        material = ProcessInfo.processInfo.environment["RT_VIBRANT_MATERIAL"]
-            .flatMap { Int($0) }.flatMap(NSVisualEffectView.Material.init(rawValue:)) ?? .fullScreenUI
-        content.frame = bounds
-        content.autoresizingMask = [.width, .height]
-        addSubview(content)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// The receipt's outline in top-left coordinates; nil = whole window (while tearing).
-    /// The mask clips the subviews too, so it must cover everything that is drawn.
-    var receiptRect: CGRect? { didSet { if receiptRect != oldValue { updateMask() } } }
-    override func layout() { super.layout(); updateMask() }
-    private var maskKey = ""
-    private func updateMask() {
-        let key = "\(bounds.size)-\(String(describing: receiptRect))"
-        guard key != maskKey, bounds.width > 1 else { return }
-        maskKey = key
-        guard let r = receiptRect else { maskImage = nil; return }
-        // PaperShape draws from (0, 0), so shift it to the receipt's place in the window.
-        let path = PaperShape(top: .zigzag, bottom: .zigzag).path(in: CGRect(origin: .zero, size: r.size))
-            .offsetBy(dx: r.minX, dy: r.minY).cgPath
-        maskImage = NSImage(size: bounds.size, flipped: true) { _ in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setFillColor(.black); ctx.addPath(path); ctx.fillPath(); return true
-        }
-    }
-    func setDark(_ dark: Bool) { appearance = NSAppearance(named: dark ? .vibrantDark : .vibrantLight) }
-}
-
-final class VibrantHostingView<V: View>: NSHostingView<V> {
-    override var allowsVibrancy: Bool { true }
-}
-
 /// Soft opposite-tone glow behind text in the 融合 style (no-op otherwise).
 struct TextHalo: ViewModifier {
     let theme: Theme
@@ -299,12 +227,7 @@ struct BlendFrost: ViewModifier {
     let theme: Theme
     func body(content: Content) -> some View {
         if let g = theme.glass, g.blend {
-            content.background(
-                ZStack {
-                    GlassBlur(material: .popover, dark: g.dark, shape: { Path($0) })
-                    (g.dark ? Color.black : Color.white).opacity(0.18)
-                }
-            )
+            content.background((g.dark ? Color.black : Color.white).opacity(0.14))
         } else {
             content
         }
@@ -315,8 +238,6 @@ extension TodoStore {
     var receiptTheme: Theme {
         switch settings.style {
         case .blend: return .blend(wallpaper)
-        case .vibrant: return .vibrant(wallpaper)
-        case .glass: return .glass(wallpaper, tint: settings.followWallpaper, newspaper: false)
         case .paper: return Theme.of(settings.theme).tinted(by: activePalette)
         }
     }

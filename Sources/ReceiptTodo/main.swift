@@ -107,7 +107,10 @@ final class WidgetController: NSObject, NSWindowDelegate {
         panel.title = "Receipt Todo"
         panel.delegate = self
 
-        installContent(vibrant: store.settings.style == .vibrant)
+        let root = WidgetRoot(store: store) { [weak self] h in self?.contentHeightChanged(h) }
+        let host = NSHostingView(rootView: root)
+        host.sizingOptions = []
+        panel.contentView = host
 
         // Position: explicit > remembered > top-right of the main screen.
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -123,51 +126,10 @@ final class WidgetController: NSObject, NSWindowDelegate {
         panel.setFrameTopLeftPoint(tl)
 
         applyLevel(store.settings.level)
-        store.$settings.map(\.style).removeDuplicates().dropFirst()
-            .sink { [weak self] in self?.installContent(vibrant: $0 == .vibrant) }.store(in: &bag)
-        store.$wallpaper.combineLatest(store.$settings.map(\.style))
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateVibrantAppearance() } }.store(in: &bag)
         store.$settings.map(\.level).removeDuplicates().dropFirst()
             .sink { [weak self] in self?.applyLevel($0) }.store(in: &bag)
         store.$isTearing.removeDuplicates().dropFirst()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.resize(); self?.updateVibrantMask() } }.store(in: &bag)
-    }
-
-    private var vibrantContainer: VibrantContainer?
-
-    /// Plain SwiftUI host, or (融合·系统) the host inside a vibrancy container.
-    private func installContent(vibrant: Bool) {
-        let make: (CGFloat) -> Void = { [weak self] h in self?.contentHeightChanged(h) }
-        let root = WidgetRoot(store: store, onHeight: make)
-        let frame = panel.contentView?.frame ?? NSRect(x: 0, y: 0, width: Layout.windowWidth, height: 500)
-        if vibrant {
-            let host = VibrantHostingView(rootView: root)
-            host.sizingOptions = []
-            host.frame = frame
-            let c = VibrantContainer(content: host)
-            vibrantContainer = c
-            panel.contentView = c
-            updateVibrantAppearance()
-        } else {
-            let host = NSHostingView(rootView: root)
-            host.sizingOptions = []
-            vibrantContainer = nil
-            panel.contentView = host
-        }
-    }
-
-    private func updateVibrantAppearance() {
-        guard let c = vibrantContainer else { return }
-        c.setDark(store.receiptTheme.glass?.dark ?? false)
-        updateVibrantMask()
-    }
-
-    /// Mask the vibrancy backdrop to the receipt; open it up while a strip is falling.
-    private func updateVibrantMask() {
-        guard let c = vibrantContainer else { return }
-        if store.isTearing { c.receiptRect = nil; return }
-        let h = max(0, contentHeight - Layout.margin * 2)
-        c.receiptRect = CGRect(x: Layout.margin, y: Layout.margin, width: Layout.receiptWidth, height: h)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.resize() } }.store(in: &bag)
     }
 
     func applyLevel(_ level: WidgetLevel) {
@@ -188,7 +150,6 @@ final class WidgetController: NSObject, NSWindowDelegate {
     private func contentHeightChanged(_ h: CGFloat) {
         contentHeight = ceil(h)
         resize()
-        updateVibrantMask()
         onFrameChange?()
     }
 
