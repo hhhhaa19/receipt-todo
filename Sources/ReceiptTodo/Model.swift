@@ -100,6 +100,8 @@ struct Settings: Codable, Equatable {
     var briefCollapsed = false
     /// Tint paper / ink / stamps from the current desktop wallpaper.
     var followWallpaper = true
+    /// Paper sheet or frosted glass.
+    var style: WidgetStyle = .glass
 
     init() {}
 
@@ -115,6 +117,7 @@ struct Settings: Codable, Equatable {
         autoAddBrief = (try? c.decodeIfPresent(Bool.self, forKey: .autoAddBrief)) ?? d.autoAddBrief
         briefCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .briefCollapsed)) ?? d.briefCollapsed
         followWallpaper = (try? c.decodeIfPresent(Bool.self, forKey: .followWallpaper)) ?? d.followWallpaper
+        style = (try? c.decodeIfPresent(WidgetStyle.self, forKey: .style)) ?? d.style
     }
 }
 

@@ -302,6 +302,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.state = s.theme == t ? .on : .off
             menu.addItem(i)
         }
+        menu.addItem(header("样式 Style"))
+        for st in WidgetStyle.allCases {
+            let i = item(st.label, #selector(setStyle(_:)))
+            i.representedObject = st.rawValue
+            i.state = s.style == st ? .on : .off
+            menu.addItem(i)
+        }
         let follow = item("跟随壁纸配色 Match Wallpaper Colors", #selector(toggleFollowWallpaper))
         follow.state = s.followWallpaper ? .on : .off
         menu.addItem(follow)
@@ -393,6 +400,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func newReceipt() { store.startNewReceipt() }
     @objc func toggleCarry() { store.settings.carryOver.toggle() }
     @objc func toggleSound() { store.settings.sound.toggle() }
+    @objc func setStyle(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let st = WidgetStyle(rawValue: raw) else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { store.settings.style = st }
+    }
     @objc func toggleFollowWallpaper() {
         withAnimation(.easeInOut(duration: 0.8)) { store.settings.followWallpaper.toggle() }
         if store.settings.followWallpaper { wallpaperWatcher.refresh() }

@@ -20,7 +20,7 @@ struct ReceiptView: View {
     @Local private var peel: [StripID: CGFloat] = [:]
     @Local private var fall: [StripID: CGFloat] = [:]
 
-    private var theme: Theme { Theme.of(store.settings.theme).tinted(by: store.activePalette) }
+    private var theme: Theme { store.receiptTheme }
     private var kraft: Bool { store.settings.theme == .kraft }
 
     var body: some View {
@@ -53,8 +53,7 @@ struct ReceiptView: View {
         }
         .foregroundStyle(theme.ink)
         .frame(width: Layout.receiptWidth)
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.22), radius: 7, x: 0, y: 4)
+        .modifier(SheetShadow(glass: theme.glass != nil))
         .padding(Layout.margin)
         .onReceive(store.tearRequests) { animateTear($0) }
     }
@@ -157,18 +156,19 @@ struct TearableStrip: ViewModifier {
     func body(content: Content) -> some View {
         let detached = fall > 0
         content
-            .background(
+            .background {
+                let shape = PaperShape(top: detached ? .ragged : .straight,
+                                       bottom: detached ? .ragged : .straight,
+                                       notchTop: !detached, notchBottom: !detached,
+                                       seed: 7 + seed)
                 ZStack {
-                    PaperFill(theme: theme, kraft: kraft, seed: 100 + seed)
+                    SheetFill(theme: theme, kraft: kraft, seed: 100 + seed, shape: shape, solid: detached)
                     // curl shading while peeling / falling
                     LinearGradient(colors: [.clear, .black.opacity(Double(0.10 * peel + 0.12 * fall))],
                                    startPoint: .center, endPoint: .bottom)
+                        .clipShape(shape)
                 }
-                .clipShape(PaperShape(top: detached ? .ragged : .straight,
-                                      bottom: detached ? .ragged : .straight,
-                                      notchTop: !detached, notchBottom: !detached,
-                                      seed: 7 + seed))
-            )
+            }
             .overlay(alignment: .bottom) {
                 if !detached { Perforation(color: theme.faint).padding(.horizontal, 7) }
             }
@@ -279,8 +279,7 @@ struct HeaderStrip: View {
         .padding(.top, PaperShape.tooth)
         .padding(.bottom, 4)
         .background(
-            PaperFill(theme: theme, kraft: kraft, seed: 11)
-                .clipShape(PaperShape(top: .zigzag, bottom: .straight, notchBottom: true))
+            SheetFill(theme: theme, kraft: kraft, seed: 11, shape: PaperShape(top: .zigzag, bottom: .straight, notchBottom: true))
         )
         .overlay(alignment: .bottom) { Perforation(color: theme.faint).padding(.horizontal, 7) }
     }
@@ -474,8 +473,7 @@ struct AllClearStrip: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
         .background(
-            PaperFill(theme: theme, kraft: kraft, seed: 300)
-                .clipShape(PaperShape(notchTop: true, notchBottom: true))
+            SheetFill(theme: theme, kraft: kraft, seed: 300, shape: PaperShape(notchTop: true, notchBottom: true))
         )
         .overlay(alignment: .bottom) { Perforation(color: theme.faint).padding(.horizontal, 7) }
     }
@@ -543,8 +541,7 @@ struct FooterStrip: View {
         .padding(.horizontal, Layout.pad)
         .padding(.bottom, PaperShape.tooth)
         .background(
-            PaperFill(theme: theme, kraft: kraft, seed: 999)
-                .clipShape(PaperShape(top: .straight, bottom: .zigzag, notchTop: true))
+            SheetFill(theme: theme, kraft: kraft, seed: 999, shape: PaperShape(top: .straight, bottom: .zigzag, notchTop: true))
         )
     }
 
@@ -567,6 +564,12 @@ struct WidgetMenu: View {
         Menu {
             Picker("纸张 Paper", selection: $store.settings.theme) {
                 ForEach(PaperTheme.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("样式 Style", selection: Binding(
+                get: { store.settings.style },
+                set: { v in withAnimation(.easeInOut(duration: 0.6)) { store.settings.style = v } })) {
+                ForEach(WidgetStyle.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.inline)
             Toggle("跟随壁纸配色 Match Wallpaper", isOn: Binding(
@@ -603,4 +606,28 @@ struct WindowDragArea: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> NSView { DragView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// Paper casts a drop shadow from the flattened sheet. Glass can't be flattened
+/// (the backdrop blur is a live AppKit view), so it gets a soft shadow shape behind it.
+struct SheetShadow: ViewModifier {
+    let glass: Bool
+    func body(content: Content) -> some View {
+        if glass {
+            content.background(
+                // Shadow only outside the sheet: draw a shadowed slab, then punch its body out.
+                ZStack {
+                    Rectangle().fill(Color.black).shadow(color: .black.opacity(0.30), radius: 12, x: 0, y: 6)
+                    Rectangle().fill(Color.black).blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .padding(.vertical, PaperShape.tooth)
+                .allowsHitTesting(false)
+            )
+        } else {
+            content
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.22), radius: 7, x: 0, y: 4)
+        }
+    }
 }

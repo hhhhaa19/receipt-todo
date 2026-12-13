@@ -9,6 +9,8 @@ struct Theme {
     let faint: Color
     let stamp: Color
     let speck: Color
+    /// Frosted-glass rendering (see Glass.swift); nil = paper.
+    var glass: GlassLook? = nil
 
     static func of(_ t: PaperTheme) -> Theme {
         switch t {

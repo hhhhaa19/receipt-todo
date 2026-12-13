@@ -63,6 +63,11 @@ struct RGB: Codable, Equatable {
 struct WallpaperPalette: Codable, Equatable {
     var dominant: RGB
     var accent: RGB
+    /// Average colour of the region, and its darkest / lightest sizeable (≥ 5 %)
+    /// colours: used to pick glass ink and check contrast against the worst spot.
+    var mean: RGB? = nil
+    var dark: RGB? = nil
+    var light: RGB? = nil
 }
 
 /// A wallpaper downsampled once (≤ 128 px on the long side) so that sampling the
@@ -99,9 +104,8 @@ struct WallpaperSample {
     /// Normalised rect (0…1, top-left origin) in image space → palette.
     /// The region is grown by `margin` (fraction of its own size) on every side.
     func palette(region r: CGRect?, margin: Double = 0.15) -> WallpaperPalette {
-        guard let r else { return WallpaperPalette(dominant: whole, accent: accent) }
-        let g = r.insetBy(dx: -r.width * margin, dy: -r.height * margin)
-            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let g = (r ?? full).insetBy(dx: -(r ?? full).width * margin, dy: -(r ?? full).height * margin).intersection(full)
         guard !g.isNull, g.width > 0, g.height > 0 else { return WallpaperPalette(dominant: whole, accent: accent) }
         let x0 = Int(Double(g.minX) * Double(width)), x1 = max(x0 + 1, Int(ceil(Double(g.maxX) * Double(width))))
         let y0 = Int(Double(g.minY) * Double(height)), y1 = max(y0 + 1, Int(ceil(Double(g.maxY) * Double(height))))
@@ -109,7 +113,12 @@ struct WallpaperSample {
         for y in y0..<min(y1, height) { for x in x0..<min(x1, width) { pts.append(px[y * width + x]) } }
         let clusters = Self.kmeans(pts, k: 4)
         let dom = clusters.max { $0.w < $1.w }?.c ?? whole
-        return WallpaperPalette(dominant: dom, accent: accent)
+        let n = Double(max(1, pts.count))
+        let sum = pts.reduce(RGB(0, 0, 0)) { RGB($0.r + $1.r, $0.g + $1.g, $0.b + $1.b) }
+        let sizeable = clusters.filter { $0.w >= 0.05 }.map(\.c)
+        return WallpaperPalette(dominant: dom, accent: accent, mean: RGB(sum.r / n, sum.g / n, sum.b / n),
+                                dark: sizeable.min { $0.luminance < $1.luminance },
+                                light: sizeable.max { $0.luminance < $1.luminance })
     }
 
     /// Map the widget's frame on its screen to the image, assuming the image is
@@ -443,6 +452,13 @@ func printWallpaperPalettes(_ targets: [String]) {
             let paper = RGB(th.paper)!, ink = RGB(th.ink)!, stamp = RGB(th.stamp)!
             print(String(format: "   %-9@ paper %@ (was %@)  ink %@ %.1f:1  stamp %@ %.1f:1", label as NSString,
                          paper.hex, hx(base.paper), ink.hex, ink.contrast(paper), stamp.hex, stamp.contrast(paper)))
+        }
+        for (label, np) in [("glass", false), ("np-glass", true)] {
+            let th = Theme.glass(p, tint: true, newspaper: np), g = th.glass!
+            let bg = RGB(th.paper)!, ink = RGB(th.ink)!, stamp = RGB(th.stamp)!
+            print(String(format: "   %-9@ %@ veil %.2f  est.bg %@  ink %@ %.1f:1  stamp %@ %.1f:1  (region mean %@ lum %.2f)",
+                         label as NSString, g.dark ? "dark " : "light", g.veil, bg.hex, ink.hex, ink.contrast(bg),
+                         stamp.hex, stamp.contrast(bg), (p.mean ?? p.dominant).hex, (p.mean ?? p.dominant).luminance))
         }
     }
 }

@@ -49,6 +49,7 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
 | Move the widget | Drag the store name at the top. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
+| 样式 Style: 纸张 / 玻璃 | ⋯ menu or menu bar → 样式. **玻璃 Glass** (default) is frosted glass in the receipt's shape, like a macOS desktop widget: a live blur of whatever is behind it, a light wash of the wallpaper colour, a hairline edge and a soft shadow. **纸张 Paper** is the original opaque sheet. |
 | 跟随壁纸配色 Match wallpaper | On by default (⋯ menu or menu bar). See below. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
 
@@ -65,6 +66,8 @@ The paper, ink and stamp colours follow the desktop wallpaper, on both the recei
 - **WallpaperMachine** live / scene / video wallpapers: the app reads `~/Library/Application Support/WallpaperMachine/status.json` to see which item is playing and uses that item's preview image (first frame of a GIF). The preview is assumed to fill the screen centred, cropped to the screen's shape.
 - **Static macOS wallpapers**: the desktop picture of the widget's screen, if it is an image file.
 - If neither can be read, the receipt keeps its built-in colours. No screen recording permission is needed.
+
+In the **玻璃 Glass** style the ink is chosen from how bright the wallpaper is behind the widget: dark ink on light areas, light ink on dark ones. The frosting is thickened until ink reaches 7:1 against the darkest (or lightest) part of that area, and stamps 4.5:1. The blur is a real behind-window blur, so it shows the live WallpaperMachine scene at every window level. The unfolded newspaper gets a lighter, more heavily frosted glass, because it floats over other windows.
 
 Turn it off with **跟随壁纸配色 Match Wallpaper Colors**. The built-in colours come back exactly.
 
@@ -190,6 +193,7 @@ Sources/ReceiptTodo/
   BriefView.swift    the slim brief slip (upcoming assignments + folded newspaper)
   Newspaper.swift    the unfolded broadsheet page, unfold/fold animation and window
   ReceiptView.swift  receipt UI, rows, click-to-tear + animation
+  Glass.swift        glass style: masked behind-window blur, glass theme (ink / stamp contrast)
   Wallpaper.swift    wallpaper source + watcher, palette extraction, wallpaper-tinted theme
   Paper.swift        paper shapes (zigzag / notches / ragged), textures, barcode, @Local
   TearSound.swift    procedural paper-tear sound
