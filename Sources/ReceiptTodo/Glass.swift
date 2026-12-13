@@ -195,7 +195,7 @@ extension Theme {
     /// the region's worst sizeable colour as seen through the halo.
     static func blend(_ p: WallpaperPalette?) -> Theme {
         let mean = p?.mean ?? RGB(0.7, 0.7, 0.7)
-        let darkInk = RGB(0.07, 0.07, 0.08), lightInk = RGB(0.98, 0.975, 0.965)
+        let darkInk = RGB(0.03, 0.03, 0.04), lightInk = RGB(0.98, 0.975, 0.965)
         // Pick the ink that already reads better on the average colour.
         let dark = lightInk.contrast(mean) > darkInk.contrast(mean)   // dark = "dark backdrop, light ink"
         let ink = dark ? lightInk : darkInk
@@ -216,7 +216,7 @@ extension Theme {
             stamp = RGB(h: a.h, s: sat, v: v)
         }
         return Theme(paper: localBg.color, paperShade: localBg.color, ink: ink.color,
-                     faint: ink.color.opacity(0.8), stamp: stamp.color, speck: .clear,
+                     faint: ink.color.opacity(0.92), stamp: stamp.color, speck: .clear,
                      glass: GlassLook(dark: dark, material: .underWindowBackground, veil: 0,
                                       tint: .clear, tintOpacity: 0, blend: true,
                                       halo: haloRGB.color, haloOpacity: halo))
@@ -233,8 +233,9 @@ struct TextHalo: ViewModifier {
             // Fonts keep their normal weights. Over the frosted hover backing it fades.
             let k = hover ? 0.35 : 1.0
             content
-                .shadow(color: g.halo.opacity(min(1, g.haloOpacity + 0.25) * k), radius: 0.5)
-                .shadow(color: g.halo.opacity(g.haloOpacity * 0.55 * k), radius: 1.4)
+                .shadow(color: g.halo.opacity(0.95 * k), radius: 0.3)
+                .shadow(color: g.halo.opacity(0.8 * k), radius: 0.6)
+                .shadow(color: g.halo.opacity(g.haloOpacity * 0.5 * k), radius: 1.6)
         } else {
             content
         }
