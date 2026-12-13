@@ -2,11 +2,13 @@ import SwiftUI
 import AppKit
 
 extension Layout {
-    /// Taller briefs scroll inside the slip so the widget stays on screen.
-    static var briefMaxHeight: CGFloat = 250
+    /// A long schedule scrolls inside the slip so the widget stays on screen.
+    static var briefMaxHeight: CGFloat = 220
 }
 
-/// "今日简报 DAILY BRIEF" slip between the header and the day sections.
+/// Slip between the header and the day sections: the combined
+/// "日程 · 提醒" list, assignments, and a folded newspaper that unfolds
+/// into the full daily brief.
 struct BriefStrip: View {
     @ObservedObject var store: TodoStore
     let theme: Theme
@@ -48,14 +50,14 @@ struct BriefStrip: View {
     @ViewBuilder
     private func loaded(_ b: Brief) -> some View {
         let collapsed = store.settings.briefCollapsed
-        // Title row (click to collapse / expand)
+        let events = b.sortedSchedule
         HStack(spacing: 6) {
-            Text("✉︎")
-                .font(.system(size: 10, weight: .bold))
+            Text("⏱")
+                .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(theme.paper)
                 .frame(width: 15, height: 15)
                 .background(RoundedRectangle(cornerRadius: 2).fill(theme.ink))
-            Text("今日简报 DAILY BRIEF").font(.receipt(12, .bold))
+            Text("日程 · 提醒 SCHEDULE").font(.receipt(12, .bold))
             Spacer()
             if let t = BriefTime.hhmm(b.generatedAt) {
                 Text("更新于 \(t)").font(.receipt(9)).foregroundStyle(theme.faint)
@@ -70,23 +72,22 @@ struct BriefStrip: View {
         .help(collapsed ? "展开 Expand" : "收起 Collapse")
 
         if let d = b.date, d != store.today.date {
-            Text("简报日期 FOR \(d)")
-                .font(.receipt(9))
-                .foregroundStyle(theme.stamp)
+            Text("简报日期 FOR \(d)").font(.receipt(9)).foregroundStyle(theme.stamp)
         }
 
         if collapsed {
-            Text(summary(b))
+            let r = events.filter(\.isReminder).count
+            Text("日程 \(events.count - r) · 提醒 \(r)" + (b.assignments.isEmpty ? "" : " · 作业 \(b.assignments.count)"))
                 .font(.receipt(10))
                 .foregroundStyle(theme.faint)
-        } else if b.isEmpty {
-            Text("— 今天没有要报的 NOTHING TO REPORT —")
+        } else if events.isEmpty && b.assignments.isEmpty {
+            Text("— 今天没有日程 NOTHING SCHEDULED —")
                 .font(.receipt(9))
                 .foregroundStyle(theme.faint)
                 .frame(maxWidth: .infinity)
         } else {
             ScrollView(.vertical) {
-                BriefBody(brief: b, store: store, theme: theme)
+                ScheduleList(brief: b, events: events, store: store, theme: theme)
                     .background(GeometryReader { g in
                         Color.clear.onChange(of: g.size.height, initial: true) { _, h in bodyHeight = h }
                     })
@@ -95,46 +96,40 @@ struct BriefStrip: View {
             .frame(height: min(max(bodyHeight, 1), Layout.briefMaxHeight))
         }
 
+        FoldedPaper(brief: b, store: store, theme: theme)
+            .padding(.top, 4)
+
         TearHandle(theme: theme, complete: false, completeLabel: "",
                    onPeel: onPeel, onRelease: onRelease, onTear: onTear)
     }
-
-    private func summary(_ b: Brief) -> String {
-        var parts: [String] = []
-        if !b.schedule.isEmpty { parts.append("日程 \(b.schedule.count)") }
-        if !b.assignments.isEmpty { parts.append("作业 \(b.assignments.count)") }
-        let jobs = b.jobs.applied.count + b.jobs.replies.count + b.jobs.leads.count
-        if jobs > 0 { parts.append("求职 \(jobs)") }
-        if !b.emails.isEmpty { parts.append("邮件 \(b.emails.count)") }
-        if !b.news.isEmpty { parts.append("要闻 \(b.news.count)") }
-        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
-    }
 }
 
-// MARK: - Body
+// MARK: - Schedule list on the receipt
 
-private struct BriefBody: View {
+private struct ScheduleList: View {
     let brief: Brief
+    let events: [BriefEvent]
     @ObservedObject var store: TodoStore
     let theme: Theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !brief.schedule.isEmpty {
-                heading("日程 SCHEDULE")
-                ForEach(Array(brief.schedule.enumerated()), id: \.offset) { _, e in
-                    BriefLine(theme: theme, store: store,
-                              lead: BriefTime.hhmm(e.start) ?? "全天",
-                              title: e.title ?? "(无标题)",
-                              sub: [e.location, kindLabel(e.kind)].compactMap { $0 }.joined(separator: " · "),
-                              strong: e.kind == "deadline",
-                              entry: e.entry)
-                }
+            ForEach(Array(events.enumerated()), id: \.offset) { _, e in
+                BriefLine(theme: theme, store: store,
+                          lead: BriefTime.hhmm(e.start) ?? "全天",
+                          title: e.title ?? "(无标题)",
+                          sub: [otherDay(e), nonEmpty(e.location), eventKindLabel(e.kind)].compactMap { $0 }.joined(separator: " · "),
+                          strong: e.kind == "deadline",
+                          light: e.isReminder,
+                          entry: e.entry)
             }
-
             if !brief.assignments.isEmpty {
-                heading("作业 DUE")
-                ForEach(Array(sortedAssignments.enumerated()), id: \.offset) { _, a in
+                HStack(spacing: 6) {
+                    Text("作业 DUE").font(.receipt(10, .bold))
+                    Rule(color: theme.faint, dash: [1, 2])
+                }
+                .padding(.top, 4)
+                ForEach(Array(brief.sortedAssignments.enumerated()), id: \.offset) { _, a in
                     let today = a.dueToday == true
                     BriefLine(theme: theme, store: store,
                               lead: today ? (BriefTime.hhmm(a.due) ?? "今天") : (BriefTime.monthDay(a.due) ?? "—"),
@@ -145,111 +140,113 @@ private struct BriefBody: View {
                               entry: a.entry)
                 }
             }
-
-            if !brief.jobs.isEmpty {
-                heading("求职 JOBS")
-                Text("投递 \(brief.jobs.applied.count) · 回复 \(brief.jobs.replies.count) · 新机会 \(brief.jobs.leads.count)")
-                    .font(.receipt(10, .semibold))
-                ForEach(Array(brief.jobs.replies.enumerated()), id: \.offset) { _, j in
-                    BriefLine(theme: theme, store: store, lead: "回复",
-                              title: j.company ?? "?",
-                              sub: [j.summary, j.action.map { "→ \($0)" }].compactMap { $0 }.joined(separator: " "),
-                              strong: true, entry: j.entry("reply"))
-                }
-                ForEach(Array(brief.jobs.applied.enumerated()), id: \.offset) { _, j in
-                    BriefLine(theme: theme, store: store, lead: "已投",
-                              title: j.company ?? "?",
-                              sub: [j.role, BriefTime.monthDay(j.date)].compactMap { $0 }.joined(separator: " · "),
-                              entry: j.entry("applied"))
-                }
-                ForEach(Array(brief.jobs.leads.enumerated()), id: \.offset) { _, j in
-                    BriefLine(theme: theme, store: store, lead: "机会",
-                              title: j.company ?? "?", sub: j.role ?? "",
-                              entry: j.entry("lead"))
-                }
-            }
-
-            if !brief.emails.isEmpty {
-                heading("邮件 MAIL")
-                ForEach(Array(sortedEmails.enumerated()), id: \.offset) { _, m in
-                    BriefLine(theme: theme, store: store,
-                              lead: m.isHigh ? "‼" : "·",
-                              leadColor: m.isHigh ? theme.stamp : nil,
-                              title: [m.from, m.subject].compactMap { $0 }.joined(separator: "｜"),
-                              sub: m.action.map { "→ \($0)" } ?? (m.summary ?? ""),
-                              strong: m.isHigh, entry: m.entry)
-                }
-            }
-
-            if !brief.news.isEmpty {
-                heading("要闻 NEWS")
-                ForEach(newsGroups, id: \.0) { label, items in
-                    Text(label).font(.receipt(9, .bold)).foregroundStyle(theme.faint).padding(.top, 1)
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, n in
-                        BriefLine(theme: theme, store: store, lead: "·",
-                                  title: n.headline ?? "", sub: n.summary ?? "", entry: n.entry)
-                    }
-                }
-            }
-
-            if !brief.notes.isEmpty {
-                heading("备注 NOTES")
-                ForEach(Array(brief.notes.enumerated()), id: \.offset) { _, n in
-                    Text("· \(n)").font(.receipt(10)).fixedSize(horizontal: false, vertical: true)
-                }
-            }
         }
         .padding(.bottom, 2)
     }
 
-    private var sortedAssignments: [BriefAssignment] {
-        brief.assignments.enumerated().sorted { a, b in
+    /// "12/14" for events that aren't on the brief's own day.
+    private func otherDay(_ e: BriefEvent) -> String? {
+        guard let day = BriefTime.dayKey(e.start), day != (brief.date ?? store.today.date) else { return nil }
+        return BriefTime.monthDay(e.start)
+    }
+}
+
+func eventKindLabel(_ k: String?) -> String? {
+    switch k {
+    case "class": return "课"
+    case "deadline": return "截止"
+    case "reminder": return "提醒"
+    default: return nil
+    }
+}
+
+func nonEmpty(_ s: String?) -> String? {
+    guard let t = s?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
+    return t
+}
+
+extension Brief {
+    var sortedAssignments: [BriefAssignment] {
+        assignments.enumerated().sorted { a, b in
             let ta = a.element.dueToday == true, tb = b.element.dueToday == true
-            if ta != tb { return ta }
-            return a.offset < b.offset
+            return ta != tb ? ta : a.offset < b.offset
         }.map(\.element)
     }
 
-    private var sortedEmails: [BriefEmail] {
-        brief.emails.enumerated().sorted { a, b in
-            if a.element.isHigh != b.element.isHigh { return a.element.isHigh }
-            return a.offset < b.offset
+    var sortedEmails: [BriefEmail] {
+        emails.enumerated().sorted { a, b in
+            a.element.isHigh != b.element.isHigh ? a.element.isHigh : a.offset < b.offset
         }.map(\.element)
     }
+}
 
-    private var newsGroups: [(String, [BriefNews])] {
-        let known: [(String, String)] = [("economy", "经济 ECONOMY"), ("ai", "AI"), ("ai_infra", "AI INFRA")]
-        var out: [(String, [BriefNews])] = []
-        for (key, label) in known {
-            let items = brief.news.filter { ($0.area ?? "").lowercased() == key }
-            if !items.isEmpty { out.append((label, Array(items.prefix(3)))) }
-        }
-        let other = brief.news.filter { !known.map(\.0).contains(($0.area ?? "").lowercased()) }
-        if !other.isEmpty { out.append(("其他 OTHER", Array(other.prefix(3)))) }
-        return out
+// MARK: - Folded newspaper entry
+
+/// A slim folded-newspaper strip; clicking it unfolds the full brief.
+private struct FoldedPaper: View {
+    let brief: Brief
+    @ObservedObject var store: TodoStore
+    let theme: Theme
+    @Local private var hover = false
+
+    private static let md: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日"; return f
+    }()
+
+    private var countLine: String {
+        let c = brief.counts
+        var bits: [String] = []
+        if c.applied > 0 { bits.append("投递 \(c.applied)") }
+        if c.replies > 0 { bits.append("回信 \(c.replies)") }
+        if c.emails > 0 { bits.append("邮件 \(c.emails)") }
+        if c.news > 0 { bits.append("要闻 \(c.news)") }
+        return bits.isEmpty ? "展开阅读 UNFOLD TO READ" : bits.joined(separator: " · ")
     }
 
-    private func kindLabel(_ k: String?) -> String? {
-        switch k {
-        case "class": return "课"
-        case "deadline": return "截止"
-        default: return nil
-        }
-    }
+    var body: some View {
+        let date = brief.date.flatMap(Day.date) ?? Date()
+        HStack(spacing: 7) {
+            // tiny folded-paper glyph
+            VStack(alignment: .leading, spacing: 2) {
+                Rectangle().frame(width: 10, height: 2)
+                Rectangle().frame(width: 10, height: 1)
+                Rectangle().frame(width: 6, height: 1)
+                Rectangle().frame(width: 10, height: 1)
+            }
+            .foregroundStyle(theme.ink)
+            .frame(width: 16, height: 19)
+            .overlay(RoundedRectangle(cornerRadius: 1.5).stroke(theme.ink, lineWidth: 1.2))
 
-    private func heading(_ t: String) -> some View {
-        HStack(spacing: 6) {
-            Text(t).font(.receipt(10, .bold))
-            Rule(color: theme.faint, dash: [1, 2])
+            VStack(alignment: .leading, spacing: 1) {
+                Text("今日简报 THE DAILY BRIEF · \(Self.md.string(from: date))")
+                    .font(.custom("Songti SC", size: 11).weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(countLine)
+                    .font(.receipt(9))
+                    .foregroundStyle(theme.faint)
+            }
+            Spacer(minLength: 2)
+            Text("▸").font(.receipt(12, .bold))
         }
-        .padding(.top, 5)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(theme.ink.opacity(hover ? 0.09 : 0.05))
+        .overlay(Rectangle().stroke(theme.ink.opacity(0.55), lineWidth: 0.8))
+        .contentShape(Rectangle())
+        .onTapGesture { store.newspaperRequests.send() }
+        .onHover { h in
+            hover = h
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help("展开报纸 Unfold the newspaper")
     }
 }
 
 // MARK: - Line
 
 /// One receipt line of the brief: [lead] title / sub ............ [+]
-private struct BriefLine: View {
+struct BriefLine: View {
     let theme: Theme
     @ObservedObject var store: TodoStore
     var lead: String
@@ -258,12 +255,12 @@ private struct BriefLine: View {
     var title: String
     var sub: String = ""
     var strong = false
+    var light = false
     let entry: BriefEntry
 
     @Local private var hover = false
 
     var body: some View {
-        let added = store.hasTask(from: entry.sourceId)
         let link = entry.url != nil
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Group {
@@ -283,7 +280,8 @@ private struct BriefLine: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title + (link ? " ↗" : ""))
-                    .font(.receipt(11, strong ? .bold : .regular))
+                    .font(.receipt(light ? 10 : 11, strong ? .bold : .regular))
+                    .foregroundStyle(light ? theme.faint : theme.ink)
                     .underline(hover && link, color: theme.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -304,14 +302,27 @@ private struct BriefLine: View {
             }
 
             Spacer(minLength: 2)
-
-            Text(added ? "✓" : "+")
-                .font(.receipt(12, .bold))
-                .foregroundStyle(added ? theme.faint : theme.ink)
-                .frame(width: 16, height: 16)
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { store.add(entry) } }
-                .help(added ? "已在待办里 Already on the list" : "加入待办 Add to to-do")
+            AddChip(store: store, entry: entry, ink: theme.ink, faint: theme.faint)
         }
+    }
+}
+
+/// "+" that turns into "✓" once the item is on the to-do list.
+struct AddChip: View {
+    @ObservedObject var store: TodoStore
+    let entry: BriefEntry
+    let ink: Color
+    let faint: Color
+    var size: CGFloat = 12
+
+    var body: some View {
+        let added = store.hasTask(from: entry.sourceId)
+        Text(added ? "✓" : "+")
+            .font(.receipt(size, .bold))
+            .foregroundStyle(added ? faint : ink)
+            .frame(width: size + 4, height: size + 4)
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { store.add(entry) } }
+            .help(added ? "已在待办里 Already on the list" : "加入待办 Add to to-do")
     }
 }

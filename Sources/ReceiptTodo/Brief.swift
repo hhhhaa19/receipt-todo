@@ -51,7 +51,8 @@ struct BriefEvent: Decodable, Equatable {
     var end: String?
     var title: String?
     var location: String?
-    var kind: String?          // class | event | deadline
+    var kind: String?          // class | event | deadline | reminder
+    var isReminder: Bool { kind == "reminder" }
 }
 
 struct BriefAssignment: Decodable, Equatable {
@@ -207,7 +208,8 @@ extension BriefEvent {
     var sourceId: String { id ?? "cal:\(title ?? "")@\(start ?? "")" }
     var entry: BriefEntry {
         let t = title ?? "(无标题)"
-        let text = kind == "deadline" ? "截止 \(t)" : (location.map { "\(t) @\($0)" } ?? t)
+        let loc = location?.trimmingCharacters(in: .whitespaces)
+        let text = kind == "deadline" ? "截止 \(t)" : ((loc?.isEmpty == false) ? "\(t) @\(loc!)" : t)
         return BriefEntry(sourceId: sourceId, text: text, time: BriefTime.hhmm(start),
                           period: BriefTime.period(start), url: nil)
     }
@@ -256,7 +258,25 @@ extension BriefNews {
 }
 
 extension Brief {
+    /// Combined schedule + reminders, ordered by start time (untimed last).
+    var sortedSchedule: [BriefEvent] {
+        schedule.enumerated().sorted { a, b in
+            let da = BriefTime.parse(a.element.start), db = BriefTime.parse(b.element.start)
+            switch (da, db) {
+            case let (x?, y?): return x == y ? a.offset < b.offset : x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
+    }
+
+    var counts: (applied: Int, replies: Int, leads: Int, emails: Int, news: Int) {
+        (jobs.applied.count, jobs.replies.count, jobs.leads.count, emails.count, news.count)
+    }
+
     /// Items that become to-dos automatically: classes, deadlines, and assignments due today.
+    /// Reminders and plain events are never auto-added.
     var autoAddEntries: [BriefEntry] {
         let events = schedule.filter { ["class", "deadline"].contains($0.kind ?? "") }.map(\.entry)
         let due = assignments.filter { $0.dueToday == true }.map(\.entry)

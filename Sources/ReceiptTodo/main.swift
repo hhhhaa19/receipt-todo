@@ -18,6 +18,7 @@ struct Options {
     var writeSound: String?
     var writeIcon: String?
     var briefFull = false
+    var openNewspaper = false
 
     static func parse(_ args: [String]) -> Options {
         var o = Options()
@@ -41,6 +42,8 @@ struct Options {
             case "--write-sound": o.writeSound = next()
             case "--write-icon": o.writeIcon = next()
             case "--brief-full": o.briefFull = true
+            case "--open-newspaper": o.openNewspaper = true
+            case "--slow-unfold": NewspaperController.unfoldDuration = next().flatMap(Double.init) ?? 0.75
             default: break
             }
             i += 1
@@ -194,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var store: TodoStore!
     var widget: WidgetController!
     var briefWatcher: BriefWatcher!
+    var newspaper: NewspaperController!
+    private var bag = Set<AnyCancellable>()
     var statusItem: NSStatusItem!
 
     init(options: Options) { self.options = options }
@@ -209,6 +214,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let dataDir = options.dataDir ?? Options.defaultDataDir()
         briefWatcher = BriefWatcher(url: dataDir.appendingPathComponent("brief.json"), store: store)
         briefWatcher.start()
+
+        newspaper = NewspaperController(store: store)
+        store.newspaperRequests.sink { [weak self] in self?.newspaper.toggle() }.store(in: &bag)
 
         widget = WidgetController(store: store, topLeft: options.topLeft)
         if store.settings.visible || options.demo { widget.panel.orderFrontRegardless() }
@@ -238,6 +246,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("WINDOW_ID=\(widget.panel.windowNumber)")
             fflush(stdout)
         }
+        if options.openNewspaper {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.newspaper.unfold()
+                if let n = self?.newspaper.windowNumber { print("NEWS_WINDOW_ID=\(n)"); fflush(stdout) }
+            }
+        }
         if let name = options.demoTear {
             let strip: StripID? = name == "brief" ? .brief : Period(rawValue: name).map { .period($0) }
             DispatchQueue.main.asyncAfter(deadline: .now() + options.demoTearAfter) { [weak self] in
@@ -255,6 +269,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let visible = widget.panel.isVisible
         menu.addItem(item(visible ? "隐藏小票 Hide Receipt" : "显示小票 Show Receipt", #selector(toggleVisible), key: ""))
+        let paper = item(newspaper.isOpen ? "折起今日简报 Fold Daily Brief" : "展开今日简报 Unfold Daily Brief",
+                         #selector(toggleNewspaper))
+        if case .loaded = store.brief {} else { paper.isEnabled = false }
+        menu.addItem(paper)
         menu.addItem(.separator())
 
         menu.addItem(header("纸张 Paper"))
@@ -352,6 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func newReceipt() { store.startNewReceipt() }
     @objc func toggleCarry() { store.settings.carryOver.toggle() }
     @objc func toggleSound() { store.settings.sound.toggle() }
+    @objc func toggleNewspaper() { newspaper.toggle() }
     @objc func toggleAutoAdd() {
         store.settings.autoAddBrief.toggle()
         store.applyBriefAutoAdd()

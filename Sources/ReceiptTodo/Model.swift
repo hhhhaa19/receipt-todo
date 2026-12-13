@@ -149,6 +149,8 @@ final class TodoStore: ObservableObject {
     @Published var isTearing = false
     /// Ask the view to play the tear animation for a section (menu commands, demo mode).
     let tearRequests = PassthroughSubject<StripID, Never>()
+    /// Ask the app to unfold the newspaper page.
+    let newspaperRequests = PassthroughSubject<Void, Never>()
     /// The bot-written daily brief (read-only input, see BriefWatcher).
     @Published private(set) var brief: BriefState = .missing
 
