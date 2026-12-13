@@ -98,6 +98,8 @@ struct Settings: Codable, Equatable {
     var visible = true
     var autoAddBrief = true
     var briefCollapsed = false
+    /// Tint paper / ink / stamps from the current desktop wallpaper.
+    var followWallpaper = true
 
     init() {}
 
@@ -112,6 +114,7 @@ struct Settings: Codable, Equatable {
         visible = (try? c.decodeIfPresent(Bool.self, forKey: .visible)) ?? d.visible
         autoAddBrief = (try? c.decodeIfPresent(Bool.self, forKey: .autoAddBrief)) ?? d.autoAddBrief
         briefCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .briefCollapsed)) ?? d.briefCollapsed
+        followWallpaper = (try? c.decodeIfPresent(Bool.self, forKey: .followWallpaper)) ?? d.followWallpaper
     }
 }
 
@@ -157,6 +160,10 @@ final class TodoStore: ObservableObject {
     let newspaperRequests = PassthroughSubject<Void, Never>()
     /// The externally written daily brief (read-only input, see BriefWatcher).
     @Published private(set) var brief: BriefState = .missing
+    /// Palette of the current desktop wallpaper (set by WallpaperWatcher; not persisted).
+    @Published var wallpaper: WallpaperPalette?
+    /// The palette the views should tint with, or nil for the built-in look.
+    var activePalette: WallpaperPalette? { settings.followWallpaper ? wallpaper : nil }
 
     private var firstDay: String
     private let fileURL: URL?

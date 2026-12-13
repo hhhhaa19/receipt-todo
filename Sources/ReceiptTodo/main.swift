@@ -18,6 +18,7 @@ struct Options {
     var writeSound: String?
     var writeIcon: String?
     var openNewspaper = false
+    var wallpaperPalette: [String]?
 
     static func parse(_ args: [String]) -> Options {
         var o = Options()
@@ -41,6 +42,8 @@ struct Options {
             case "--write-sound": o.writeSound = next()
             case "--write-icon": o.writeIcon = next()
             case "--open-newspaper": o.openNewspaper = true
+            case "--wallpaper-palette":   // ids / image paths to analyse, or none for the current wallpaper
+                o.wallpaperPalette = Array(args[(i + 1)...]); i = args.count
             case "--slow-unfold": NewspaperController.unfoldDuration = next().flatMap(Double.init) ?? 0.75
             default: break
             }
@@ -85,6 +88,9 @@ final class WidgetController: NSObject, NSWindowDelegate {
     private var shrinkWork: DispatchWorkItem?
     private var bag = Set<AnyCancellable>()
     private let posKey = "widgetTopLeft"
+    /// Called when the widget moves or its content height changes.
+    var onFrameChange: (() -> Void)?
+    var receiptHeight: CGFloat { contentHeight }
 
     init(store: TodoStore, topLeft: CGPoint?) {
         self.store = store
@@ -144,6 +150,7 @@ final class WidgetController: NSObject, NSWindowDelegate {
     private func contentHeightChanged(_ h: CGFloat) {
         contentHeight = ceil(h)
         resize()
+        onFrameChange?()
     }
 
     /// Grow immediately; shrink a moment later so closing-up animations aren't clipped.
@@ -171,6 +178,7 @@ final class WidgetController: NSObject, NSWindowDelegate {
     func windowDidMove(_ notification: Notification) {
         let tl = CGPoint(x: panel.frame.minX, y: panel.frame.maxY)
         UserDefaults.standard.set(NSStringFromPoint(tl), forKey: posKey)
+        onFrameChange?()
     }
 }
 
@@ -197,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var store: TodoStore!
     var widget: WidgetController!
     var briefWatcher: BriefWatcher!
+    var wallpaperWatcher: WallpaperWatcher!
     var newspaper: NewspaperController!
     private var bag = Set<AnyCancellable>()
     var statusItem: NSStatusItem!
@@ -218,6 +227,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.newspaperRequests.sink { [weak self] in self?.newspaper.toggle() }.store(in: &bag)
 
         widget = WidgetController(store: store, topLeft: options.topLeft)
+        wallpaperWatcher = WallpaperWatcher(store: store)
+        wallpaperWatcher.placement = { [weak self] in
+            guard let p = self?.widget.panel, let screen = p.screen ?? NSScreen.main else { return nil }
+            // The receipt itself, without the transparent shadow margin / tear room.
+            let f = p.frame
+            let h = max(40, (self?.widget.receiptHeight ?? f.height) - Layout.margin * 2)
+            let r = CGRect(x: f.minX + Layout.margin, y: f.maxY - Layout.margin - h,
+                           width: Layout.receiptWidth, height: h)
+            return (r, screen.frame)
+        }
+        widget.onFrameChange = { [weak self] in self?.wallpaperWatcher.widgetMoved() }
+        wallpaperWatcher.start()
         if store.settings.visible || options.demo { widget.panel.orderFrontRegardless() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -281,6 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.state = s.theme == t ? .on : .off
             menu.addItem(i)
         }
+        let follow = item("跟随壁纸配色 Match Wallpaper Colors", #selector(toggleFollowWallpaper))
+        follow.state = s.followWallpaper ? .on : .off
+        menu.addItem(follow)
         menu.addItem(header("位置 Window"))
         for l in WidgetLevel.allCases {
             let i = item(l.label, #selector(setLevel(_:)))
@@ -369,6 +393,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func newReceipt() { store.startNewReceipt() }
     @objc func toggleCarry() { store.settings.carryOver.toggle() }
     @objc func toggleSound() { store.settings.sound.toggle() }
+    @objc func toggleFollowWallpaper() {
+        withAnimation(.easeInOut(duration: 0.8)) { store.settings.followWallpaper.toggle() }
+        if store.settings.followWallpaper { wallpaperWatcher.refresh() }
+    }
     @objc func toggleNewspaper() { newspaper.toggle() }
     @objc func toggleAutoAdd() {
         store.settings.autoAddBrief.toggle()
@@ -397,6 +425,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 let options = Options.parse(CommandLine.arguments)
 if let path = options.writeSound {
     try? TearSound.makeWAV(seed: 0x7EA2).write(to: URL(fileURLWithPath: path))
+    exit(0)
+}
+if let targets = options.wallpaperPalette {
+    MainActor.assumeIsolated { printWallpaperPalettes(targets) }
     exit(0)
 }
 if let dir = options.writeIcon {

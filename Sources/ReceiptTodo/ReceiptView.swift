@@ -20,7 +20,7 @@ struct ReceiptView: View {
     @Local private var peel: [StripID: CGFloat] = [:]
     @Local private var fall: [StripID: CGFloat] = [:]
 
-    private var theme: Theme { Theme.of(store.settings.theme) }
+    private var theme: Theme { Theme.of(store.settings.theme).tinted(by: store.activePalette) }
     private var kraft: Bool { store.settings.theme == .kraft }
 
     var body: some View {
@@ -569,6 +569,9 @@ struct WidgetMenu: View {
                 ForEach(PaperTheme.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.inline)
+            Toggle("跟随壁纸配色 Match Wallpaper", isOn: Binding(
+                get: { store.settings.followWallpaper },
+                set: { v in withAnimation(.easeInOut(duration: 0.8)) { store.settings.followWallpaper = v } }))
             Divider()
             Button("恢复撕掉的段 Restore Torn") { withAnimation { store.restoreTorn() } }
             Button("打印新小票 New Receipt") { withAnimation { store.startNewReceipt() } }

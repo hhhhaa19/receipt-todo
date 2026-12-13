@@ -45,7 +45,7 @@ struct NewspaperPage: View {
     var interactive = true
     var onFold: (() -> Void)? = nil
 
-    private var theme: Theme { Theme.newspaper(store.settings.theme) }
+    private var theme: Theme { Theme.newspaper(store.settings.theme).tinted(by: store.activePalette) }
 
     private static let longDate: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月d日 EEEE"; return f

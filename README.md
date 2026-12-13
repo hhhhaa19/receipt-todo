@@ -49,6 +49,7 @@ The app has no Dock icon. It shows the receipt on your desktop and puts a **scro
 | Undo a tear | ⋯ menu on the receipt, or menu bar → *Restore Torn Sections*. |
 | Move the widget | Drag the store name at the top. The position is remembered. |
 | Paper theme | ⋯ menu on the receipt, or menu bar → 纸张 Paper. |
+| 跟随壁纸配色 Match wallpaper | On by default (⋯ menu or menu bar). See below. |
 | Window layer | Menu bar → 位置: **On Desktop** (default: sits behind all windows like a widget and stays on every Space), **Normal Window**, or **Float on Top**. |
 
 The footer counts every task except reminders. It updates as soon as you check, uncheck, add, delete or tear, or when a brief merges. If a calendar merge (or a move or + chip) drops a new unfinished task into a section you already tore, that section comes back so the task isn't hidden.
@@ -56,6 +57,16 @@ The footer counts every task except reminders. It updates as soon as you check, 
 | Tearing a section that isn't finished | Everything torn |
 | --- | --- |
 | ![tear confirm](docs/screenshots/tear-confirm.png) | ![footer after](docs/screenshots/footer-after.png) |
+
+### 跟随壁纸配色 Wallpaper colours
+
+The paper, ink and stamp colours follow the desktop wallpaper, on both the receipt and the unfolded newspaper. The app samples the part of the wallpaper **behind the widget** for the paper tint, and takes the stamp colour (the 完成 stamp, red text, newspaper section labels) from the most vivid colour of the whole image. The paper only takes a pale wash of the wallpaper's hue. Contrast is checked every time: ink stays at 7:1 or more on the paper, stamps at 4.5:1 or more. Colours fade over about a second when the wallpaper changes or you move the widget.
+
+- **WallpaperMachine** live / scene / video wallpapers: the app reads `~/Library/Application Support/WallpaperMachine/status.json` to see which item is playing and uses that item's preview image (first frame of a GIF). The preview is assumed to fill the screen centred, cropped to the screen's shape.
+- **Static macOS wallpapers**: the desktop picture of the widget's screen, if it is an image file.
+- If neither can be read, the receipt keeps its built-in colours. No screen recording permission is needed.
+
+Turn it off with **跟随壁纸配色 Match Wallpaper Colors**. The built-in colours come back exactly.
 
 ### New day and history
 
@@ -163,6 +174,8 @@ $B --data-dir /tmp/rt-demo --demo --theme kraft --level floating --position 200,
 # --open-newspaper unfolds the newspaper on launch (prints NEWS_WINDOW_ID); --slow-unfold 4 slows the animation
 screencapture -o -l <WINDOW_ID> shot.png
 $B --write-sound tear.wav        # export the synthesized tear sound
+$B --wallpaper-palette           # palette + derived colours for the current wallpaper
+$B --wallpaper-palette 3441006668@0.9,0.03,0.08,0.6 ~/Pictures/x.jpg   # WallpaperMachine id or image; @x,y,w,h = widget rect as screen fractions
 ```
 
 The screenshots in `docs/screenshots/` were taken this way.
@@ -177,6 +190,7 @@ Sources/ReceiptTodo/
   BriefView.swift    the slim brief slip (upcoming assignments + folded newspaper)
   Newspaper.swift    the unfolded broadsheet page, unfold/fold animation and window
   ReceiptView.swift  receipt UI, rows, click-to-tear + animation
+  Wallpaper.swift    wallpaper source + watcher, palette extraction, wallpaper-tinted theme
   Paper.swift        paper shapes (zigzag / notches / ragged), textures, barcode, @Local
   TearSound.swift    procedural paper-tear sound
   Icon.swift         app icon drawn in code
