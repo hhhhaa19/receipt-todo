@@ -122,7 +122,7 @@ Any scheduled script or agent can write a daily brief as JSON. The app only *rea
     "leads":   [{"company": "…", "role": "…", "url": "…"}]
   },
   "emails": [{"id": "mail:…", "from": "…", "subject": "…", "summary": "…", "action": "…", "priority": "high|normal", "url": "…"}],
-  "news": [{"area": "economy|ai|ai_infra", "headline": "…", "summary": "one line", "url": "…"}],
+  "news": [{"area": "economy|ai|ai_infra|embodied", "headline": "…", "summary": "one line", "url": "…"}],
   "notes": ["free-text one-liners"]
 }
 ```

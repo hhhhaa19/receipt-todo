@@ -70,7 +70,7 @@ The schema is a little stricter than the app (it checks enums and date formats),
 
 | Section | Filled from |
 |---|---|
-| 头版要闻 (front page) | `news`, grouped by `area`: 经济 ECONOMY (`economy`), AI (`ai`), AI INFRA (`ai_infra`), other values under 其他 OTHER. The first `news` item is the large lead story; each area shows at most 3. |
+| 头版要闻 (front page) | `news`, grouped by `area`: 经济 ECONOMY (`economy`), AI (`ai`), AI INFRA (`ai_infra`), 具身 EMBODIED (`embodied`), other values under 其他 OTHER. The first `news` item is the large lead story; each area shows at most 3. |
 | 求职版 (jobs) | `jobs.replies` (with their `action`), `jobs.applied`, `jobs.leads`, plus a count box |
 | 邮件速递 (mail) | `emails`, `priority: "high"` first and marked 急 |
 | 今日日程 (the day) | every `schedule` item, sorted by `start`, with day sub-heads when the items span several days |
@@ -160,7 +160,7 @@ Never put verification codes, passwords or card numbers in a brief.
 
 | Field | Type | Meaning | Example |
 |---|---|---|---|
-| `area` | `economy` \| `ai` \| `ai_infra` | Newspaper section; anything else goes to 其他 OTHER | `"ai"` |
+| `area` | `economy` \| `ai` \| `ai_infra` \| `embodied` | Newspaper section; anything else goes to 其他 OTHER | `"ai"` |
 | `headline` | string | | `"Central bank holds rates steady"` |
 | `summary` | string | One line | `"Signals two cuts possible next year"` |
 | `url` | string | Source | `"https://news.example.com/…"` |

@@ -8,7 +8,7 @@ Before using it, replace the placeholders:
 |---|---|
 | `{{TIMEZONE}}` | `America/New_York` |
 | `{{LANGUAGE}}` | `English`, `简体中文` |
-| `{{NEWS_TOPICS}}` | `economy and markets → economy; AI models and products → ai; GPUs, data centers and inference systems → ai_infra` |
+| `{{NEWS_TOPICS}}` | `economy and markets → economy; AI models and products → ai; GPUs, data centers and inference systems → ai_infra; humanoid and general-purpose robots, robot foundation models → embodied` |
 | `{{JOB_LOG}}` | `~/notes/job-search.md` (or delete step 3) |
 
 Every source is optional. The agent uses whatever tools you have given it (calendar, mail, web search, files) and leaves the rest empty.
@@ -69,7 +69,7 @@ Write summaries, actions and notes in {{LANGUAGE}}. Keep titles as they appear i
 5. NEWS — if you can search the web, find 2–3 important stories from the last 24 hours
    for each of these topics, mapping each to its area:
    {{NEWS_TOPICS}}
-   "area" must be one of "economy", "ai", "ai_infra" (anything else is shown under
+   "area" must be one of "economy", "ai", "ai_infra", "embodied" (anything else is shown under
    OTHER). One-line summary plus the source URL. Put the most important story first.
    No web access → "news": [].
 
@@ -91,7 +91,7 @@ Write summaries, actions and notes in {{LANGUAGE}}. Keep titles as they appear i
        "leads": [{"company": "", "role": "", "url": ""}]
      },
      "emails": [{"id": "", "from": "", "subject": "", "summary": "", "action": "", "priority": "high|normal", "url": ""}],
-     "news": [{"area": "economy|ai|ai_infra", "headline": "", "summary": "", "url": ""}],
+     "news": [{"area": "economy|ai|ai_infra|embodied", "headline": "", "summary": "", "url": ""}],
      "notes": []
    }
 

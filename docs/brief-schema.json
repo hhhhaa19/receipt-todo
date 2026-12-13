@@ -123,9 +123,9 @@
       "type": "object",
       "properties": {
         "area": {
-          "description": "Newspaper section: economy (经济 ECONOMY), ai (AI), ai_infra (AI INFRA). Missing or other values go to 其他 OTHER. At most 3 stories per area; the first news item is the lead story.",
+          "description": "Newspaper section: economy (经济 ECONOMY), ai (AI), ai_infra (AI INFRA), embodied (具身 EMBODIED). Missing or other values go to 其他 OTHER. At most 3 stories per area; the first news item is the lead story.",
           "type": "string",
-          "enum": ["economy", "ai", "ai_infra"]
+          "enum": ["economy", "ai", "ai_infra", "embodied"]
         },
         "headline": { "type": "string" },
         "summary": { "description": "One line.", "type": "string" },

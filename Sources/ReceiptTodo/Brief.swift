@@ -101,7 +101,7 @@ struct BriefEmail: Decodable, Equatable {
 }
 
 struct BriefNews: Decodable, Equatable {
-    var area: String?          // economy | ai | ai_infra
+    var area: String?          // economy | ai | ai_infra | embodied
     var headline: String?
     var summary: String?
     var url: String?

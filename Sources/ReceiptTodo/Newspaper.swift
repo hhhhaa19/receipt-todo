@@ -209,7 +209,7 @@ struct NewspaperPage: View {
 
     // MARK: Front page (news)
 
-    private static let areas: [(String, String)] = [("economy", "经济 ECONOMY"), ("ai", "AI"), ("ai_infra", "AI INFRA")]
+    private static let areas: [(String, String)] = [("economy", "经济 ECONOMY"), ("ai", "AI"), ("ai_infra", "AI INFRA"), ("embodied", "具身 EMBODIED")]
 
     private func areaLabel(_ a: String?) -> String {
         Self.areas.first { $0.0 == (a ?? "").lowercased() }?.1 ?? "其他 OTHER"
